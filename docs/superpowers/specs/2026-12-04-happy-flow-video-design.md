@@ -46,6 +46,10 @@ Today (`0.5.24`), `skills/dev-loop/SKILL.md` only asks the agent to take screens
 2. **Readiness and upload boundary (`require_local_video_privacy_gate_upload`):**
    - **Local recording is required for `ready`:** Without at least one complete happy-flow video at the tested head commit (unless waived by a direct typed owner chat message under `references/testing.md`), the visible-flow check is incomplete and the PR is `open, not ready` (or the task stops as `blocked` when no PR exists).
    - **PR upload is privacy-gated and host-aware:** When the complete happy-flow video is saved locally outside the repository, a blocked upload (personal data, secret, uninspectable frames, missing `github-pr-media`, or upload error) does **not** make the PR `not ready`. Instead, the agent writes the artifact name and exact reason in `## Screenshots` and gives the owner the local file path in the Step-8 chat report.
+3. **Final-pass recording timing (owner plan-review note):**
+   - **Record once at the final Step-6 `HEAD` verification pass:** Do not record happy-flow videos or run multi-frame video inspection during Step-3 (`Build`) or intermediate debugging loops, because intermediate recordings waste model credits and device time.
+   - Record the happy-flow video once in Step 6 (`Verify`) on the committed `HEAD` build after code, automated test tiers, and Step-5 review fixes pass, right before declaring the work done and opening the PR.
+   - Re-record in Step 7 review rounds **only** when a fix changes the tested visible flow (never for non-visual fixes).
 
 ## 4. Workflow Contract Across Steps `[Owner intent + Builder calls]`
 
@@ -53,9 +57,10 @@ Today (`0.5.24`), `skills/dev-loop/SKILL.md` only asks the agent to take screens
 - When planning a task that exercises a visible flow on a device or UI runner, the compact or detailed test matrix includes the happy-flow video as part of the required visible-flow verification evidence.
 - Screenshots alone do not prove end-to-end flow transitions.
 
-### 4.2 Step 6 (`Verify`) — Recording and Head-Commit Freshness `[Owner intent + Builder call]`
+### 4.2 Step 6 (`Verify`) — Final-Pass Recording and Head-Commit Freshness `[Owner intent + Builder call]`
 - Store all videos and screenshots in a local scratch or session folder outside the repository. Never commit them.
-- During an unwaived visible-flow device test or UI test, record at least one continuous video covering the complete happy flow from initial action to final verified outcome, alongside screenshots of validated screens.
+- Do **not** record happy-flow videos or extract frames during Step 3 (`Build`), TDD red-green loops, or intermediate debugging. Use fast automated checks during build iterations so video capture and frame inspection do not waste credits or time.
+- At the final Step-6 (`Verify`) pass on the committed `HEAD` build (after automated checks and Step-5 review fixes are committed), record at least one continuous video covering the complete happy flow from initial action to final verified outcome, alongside screenshots of validated screens.
 - Confirm that the video file is non-empty and covers the full happy flow rather than a truncated error or static screen.
 - If recording fails (for example a tool limit or disconnected capture), follow `Failure handoff` in `references/testing.md` and log a `gap`, `workaround`, or `unreliable` entry in `## Test tool feedback`. Do not mark the visible-flow case `passed` without the video.
 - If a Step-5 or Step-7 fix changes the tested flow or a validated screen, re-run the test and re-record the happy-flow video at the new head commit so the video matches `HEAD`.
