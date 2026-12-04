@@ -2,7 +2,7 @@
 
 ## Abstract
 GitHub Copilot App and GitHub Copilot CLI are the reference hosts for `dev-loop`.
-This guide lists how Copilot loads core rules, previews HTML mockups, uploads PR screenshots, coordinates child sessions, and records optional `work-ledger` entries.
+This guide lists how Copilot loads core rules, previews HTML mockups, uploads happy-flow videos and PR screenshots, coordinates child sessions, and records optional `work-ledger` entries.
 Use this guide whenever your runtime environment provides Copilot tools, regardless of which language model serves the session.
 
 ## Identify the GitHub Copilot runtime
@@ -15,8 +15,10 @@ If a specific surface is unavailable in the current Copilot session (for example
    When `hooks/session-start` is present for other hosts, `COPILOT_CLI=1` exits early without `additionalContext` so `core` loads once.
 2. **HTML UI mockups:** Save one self-contained HTML file (inline CSS and JavaScript, no network) in the session `files/` folder.
    Call `open_canvas` with `canvasId: "browser"` and a `file://` URL before asking for design approval, and record the path in the plan and PR body.
-3. **PR screenshots:** Inspect each screenshot for personal data and secrets before upload.
-   Upload safe screenshots with `github-pr-media` using only the repository ID, and put the returned URLs into `## Screenshots` in `assets/pr-body.md`.
+3. **PR media (happy-flow video and screenshots):** Extract and inspect frames across the start, transitions, and end of each happy-flow video, and inspect each screenshot for personal data and secrets before upload.
+   Upload safe videos and screenshots with `github-pr-media` (`--attach <video>` without `#alt`, or manual `video/mp4` upload).
+   Place each `https://github.com/user-attachments/assets/...` video URL alone on its own paragraph line under `### Happy-flow video` (never `![...]` or `<img>`), and put screenshot URLs in the HTML table in `assets/pr-body.md`.
+   When privacy, uninspectable frames, or upload errors block an upload, record `not uploaded: <exact reason>` in `## Screenshots` without `/Users/...` machine-specific paths, and share the local video in chat (`publish_chat_update` or the local path in Step-8 `Please check`).
 4. **Child sessions and stacked PRs:** Use `orchestrate` for parallel child sessions and `pr-stack` only for milestones with real branch dependencies under `references/milestones.md`.
 5. **Work ledger and runtime guards:** When `work_ledger_record` and `work_ledger_get` are available, record `validated`, `device_tested`, and independent-review `note` entries pinned to the exact commit SHA after opening or updating a PR.
    Installing the `dev-loop` plugin does not install `tools/work-ledger`; check `~/.copilot/extensions/work-ledger/` separately before claiming live runtime command blocking.

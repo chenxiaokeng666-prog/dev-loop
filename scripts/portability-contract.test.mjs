@@ -1584,3 +1584,43 @@ test("T-M5: multi-host README matrix, T-IR8, rule/check map, CHANGELOG, and mani
 
   assert.deepEqual(checkMod.checkRepo(REPO_ROOT), []);
 });
+
+test("host capability matrix and copilot/claude/gemini guides synchronize happy-flow video privacy, standalone URL, and local chat fallbacks", () => {
+  const hostsReadme = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/README.md"), "utf8");
+  const copilotHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/copilot.md"), "utf8");
+  const claudeHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/claude.md"), "utf8");
+  const geminiHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/gemini.md"), "utf8");
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["copilot.md", copilotHost],
+    ["claude.md", claudeHost],
+    ["gemini.md", geminiHost],
+  ]) {
+    assert.match(doc, /happy-flow video/i, `${name} must cover happy-flow video evidence`);
+    assert.match(doc, /start.*transition.*end|frames across/i, `${name} must require multi-frame video privacy inspection`);
+    assert.match(doc, /Please check|Step-8.*chat report|owner chat report/i, `${name} must pass the local video path in the Step-8 owner chat report when unuploaded`);
+    assert.match(doc, /\/Users\/\.\.\.|machine-specific.*path/i, `${name} must forbid machine-specific /Users/... paths in ## Screenshots`);
+  }
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["copilot.md", copilotHost],
+  ]) {
+    assert.match(doc, /user-attachments\/assets\//, `${name} must document standalone user-attachments/assets/ video URLs`);
+    assert.match(doc, /alone on its own.*line|own paragraph line/i, `${name} must place video URLs alone on their own paragraph line`);
+    assert.match(doc, /!\[\.\.\.\]|<img/, `${name} must forbid wrapping video URLs in ![...] or <img>`);
+  }
+
+  assert.match(copilotHost, /publish_chat_update|Please check/i);
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["claude.md", claudeHost],
+    ["gemini.md", geminiHost],
+  ]) {
+    assert.match(doc, /delete the empty.*table/i, `${name} must delete the empty HTML table when no screenshot is uploaded`);
+    assert.match(doc, /not uploaded: github-pr-media skill is unavailable on this host/, `${name} must preserve the exact unavailable-skill fallback text`);
+    assert.match(doc, /ready/i, `${name} must preserve readiness when the local happy-flow video exists`);
+  }
+});
