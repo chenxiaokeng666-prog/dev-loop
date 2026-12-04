@@ -569,8 +569,13 @@ test("happy-flow video is required for visible-flow readiness while privacy/host
     assert.match(doneLine, /happy-flow video/i, `${label} must require happy-flow video`);
     assert.match(
       doneLine,
-      /latest flow-affecting ancestor commit|latest commit affecting that flow/i,
-      `${label} must preserve readiness across non-visual Step-7 review commits`,
+      /tested ancestor commit when no later commit changes that flow/i,
+      `${label} must preserve readiness when Step-6 video was recorded at any tested ancestor commit with no later flow change`,
+    );
+    assert.doesNotMatch(
+      doneLine,
+      /latest flow-affecting ancestor commit/i,
+      `${label} must not reject a Step-6 video recorded on a test/doc commit B between flow commit A and non-flow fix C`,
     );
     assert.match(
       doneLine,
@@ -582,7 +587,8 @@ test("happy-flow video is required for visible-flow readiness while privacy/host
   assert.match(report, /Passed scope:.*happy-flow video/i);
   assert.match(report, /local.*video.*path|local file path/i);
   assert.match(report, /privacy, uninspectable frames, host limits, or upload error/i);
-  assert.match(report, /latest flow-affecting ancestor commit|latest commit affecting that flow/i);
+  assert.match(report, /tested ancestor commit when no later commit changes that flow/i);
+  assert.doesNotMatch(report, /latest flow-affecting ancestor commit/i);
   assert.match(report, /video check.*waived.*ready with owner waiver|ready with owner waiver.*video/is);
   assert.match(report, /open, not ready.*happy-flow video/i);
   assert.ok(Buffer.byteLength(profile, "utf8") <= 5500, "project-profile.md must stay <= 5500 bytes");
