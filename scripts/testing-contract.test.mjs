@@ -570,6 +570,13 @@ test("happy-flow video is required for visible-flow readiness while privacy/host
   assert.match(report, /privacy, uninspectable frames, host limits, or upload error/i);
   assert.match(report, /open, not ready.*happy-flow video/i);
   assert.ok(Buffer.byteLength(profile, "utf8") <= 5500, "project-profile.md must stay <= 5500 bytes");
+
+  const readme = read("README.md");
+  const ruleMap = readme.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  assert.match(ruleMap, /happy-flow video/i, "README Rule/check map must include happy-flow video rule");
+  for (const id of ["V-VID1", "V-VID2", "V-VID3", "V-VID4", "V-VID5"]) {
+    assert.ok(readme.includes(id), `README.md must document application check ${id}`);
+  }
 });
 
 
