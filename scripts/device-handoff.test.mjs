@@ -79,6 +79,8 @@ test("visible-flow verification records a happy-flow video once at final Step-6 
   assert.match(profile, /happy-flow video/i);
   const ship = skill.split("## 7. Ship")[1]?.split("## After an authorized merge")[0] ?? "";
   assert.match(ship, /changes a tested flow or validated screen.*re-record|changes.*flow.*happy-flow video/is);
+  assert.match(ship, /do not re-record.*non-flow|keep.*happy-flow video.*when.*do not change.*flow|only when a fix changes/is);
+  assert.match(ship, /remove.*stale.*video URL|remove.*prior-commit video URL/is);
 });
 
 test("Step 7 enforces multi-frame privacy checks, bare standalone video URLs, and portable PR-body fallbacks", () => {
@@ -90,6 +92,7 @@ test("Step 7 enforces multi-frame privacy checks, bare standalone video URLs, an
   assert.match(ship, /without `#alt`/);
   assert.match(ship, /alone on its own.*line/i);
   assert.match(ship, /never.*!\[.*\]\(.*\).*<img|do not wrap.*video.*!\[.*<img/is);
+  assert.match(ship, /not uploaded:.*without personal data, secrets?, or machine-specific local OS-username paths/is);
   assert.match(ship, /do not commit.*videos? or screenshots?|never commit.*videos?/i);
   const screenshots = pr.split("## Screenshots")[1]?.split("## Flow docs")[0] ?? "";
   assert.match(screenshots, /### Happy-flow video/);
@@ -98,7 +101,7 @@ test("Step 7 enforces multi-frame privacy checks, bare standalone video URLs, an
   assert.match(screenshots, /alone on its own.*line/i);
   assert.match(screenshots, /never.*!\[.*\]\(.*\).*<img/is);
   assert.match(screenshots, /not uploaded:/i);
-  assert.match(screenshots, /no machine-specific|never.*\/Users\//is);
+  assert.match(screenshots, /personal data, secrets?, or machine-specific local OS-username paths/is);
   assert.match(screenshots, /static.*delete `### Happy-flow video`|no unwaived visible flow.*delete `### Happy-flow video`/is);
   assert.match(screenshots, /delete the empty.*table/i);
 });

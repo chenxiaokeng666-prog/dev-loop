@@ -1599,8 +1599,13 @@ test("host capability matrix and copilot/claude/gemini guides synchronize happy-
   ]) {
     assert.match(doc, /happy-flow video/i, `${name} must cover happy-flow video evidence`);
     assert.match(doc, /start.*transition.*end|frames across/i, `${name} must require multi-frame video privacy inspection`);
-    assert.match(doc, /Please check|Step-8.*chat report|owner chat report/i, `${name} must pass the local video path in the Step-8 owner chat report when unuploaded`);
-    assert.match(doc, /\/Users\/\.\.\.|machine-specific.*path/i, `${name} must forbid machine-specific /Users/... paths in ## Screenshots`);
+    assert.match(doc, /personal data.*secret|personal-data.*secret/is, `${name} must inspect for personal data and secrets`);
+    assert.match(doc, /Please check/i, `${name} must require the local video path in Step-8 Please check when unuploaded`);
+    assert.match(
+      doc,
+      /personal data, secrets?, or machine-specific local OS-username paths/i,
+      `${name} must forbid personal data, secrets, and local OS-username paths in ## Screenshots reasons`,
+    );
   }
 
   for (const [name, doc] of [
@@ -1612,7 +1617,26 @@ test("host capability matrix and copilot/claude/gemini guides synchronize happy-
     assert.match(doc, /!\[\.\.\.\]|<img/, `${name} must forbid wrapping video URLs in ![...] or <img>`);
   }
 
-  assert.match(copilotHost, /publish_chat_update|Please check/i);
+  assert.match(
+    hostsReadme,
+    /uninspectable|cannot inspect/i,
+    "hosts/README.md must block uninspectable media uploads",
+  );
+  assert.match(
+    copilotHost,
+    /publish_chat_update.*only when.*passed.*inspection|passed.*inspection.*publish_chat_update/is,
+    "copilot.md must restrict publish_chat_update to privacy-cleared videos",
+  );
+  assert.match(
+    copilotHost,
+    /never.*publish_chat_update.*personal data, secrets?, or uninspectable|do not.*publish_chat_update.*privacy|never attach privacy-blocked or uninspectable/is,
+    "copilot.md must forbid publish_chat_update on privacy-blocked or uninspectable videos",
+  );
+  assert.match(
+    copilotHost,
+    /always.*Please check|and give the exact local.*Please check/is,
+    "copilot.md must always require the local video path in Step-8 Please check when PR upload is skipped",
+  );
 
   for (const [name, doc] of [
     ["hosts/README.md", hostsReadme],

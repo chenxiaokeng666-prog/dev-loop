@@ -23,7 +23,7 @@ Use `claude-code-tools.md` from the Superpowers `using-superpowers` skill to tra
    Save one self-contained HTML file (inline CSS and JavaScript, no network requests) in a local scratch folder outside the repository (such as `$TMPDIR`).
    Give the owner the exact file path and `file://` URL to open in a local browser before design approval, and record that path in the plan and PR body.
 4. **PR media (happy-flow video and screenshots):** Extract and inspect frames across the start, transitions, and end of each happy-flow video, inspect each screenshot for personal data and secrets, and keep all media files outside the repository.
-   When `github-pr-media` is unavailable, delete the empty HTML `<table>` in `## Screenshots` inside `assets/pr-body.md`, and list each happy-flow video and validated screen as `not uploaded: github-pr-media skill is unavailable on this host` (without `/Users/...` machine-specific paths).
+   When `github-pr-media` is unavailable, delete the empty HTML `<table>` in `## Screenshots` inside `assets/pr-body.md`, and list each happy-flow video and validated screen as `not uploaded: github-pr-media skill is unavailable on this host` (without personal data, secrets, or machine-specific local OS-username paths).
    Give the exact local happy-flow video path in Step-8 `Please check` so `ready` is preserved, and never commit videos or screenshots.
 5. **Worktrees, milestones, and stacked PRs:** Obey Core Rule 9 and work in the current checkout; do not call `EnterWorktree` or spawn `claude --worktree` sub-worktrees unless the owner explicitly approves worktree isolation.
    Claude Code does not provide Copilot's `orchestrate` or `pr-stack` skills.

@@ -30,7 +30,7 @@ Use Superpowers `using-superpowers` (`gemini-tools.md`) to translate generic fil
 5. **HTML UI mockups:** Gemini CLI has no `browser` side-panel canvas.
    Save one self-contained HTML file (inline CSS and JavaScript, no network dependencies) in a local temp or session folder outside the repository, give the owner its exact file path and `file://` URL to open in a local browser before design approval, and record the path in the plan and PR body.
 6. **PR media (happy-flow video and screenshots):** Extract and inspect frames across the start, transitions, and end of each happy-flow video (`read_file`), inspect each screenshot for personal data or secrets, and keep all media files outside the repository.
-   Because `github-pr-media` is unavailable in Gemini CLI, delete the empty HTML table under `## Screenshots` in `assets/pr-body.md`, and list each happy-flow video and validated screen as `not uploaded: github-pr-media skill is unavailable on this host` (without `/Users/...` machine-specific paths).
+   Because `github-pr-media` is unavailable in Gemini CLI, delete the empty HTML table under `## Screenshots` in `assets/pr-body.md`, and list each happy-flow video and validated screen as `not uploaded: github-pr-media skill is unavailable on this host` (without personal data, secrets, or machine-specific local OS-username paths).
    Give the exact local happy-flow video path in Step-8 `Please check` so `ready` is preserved, and never commit video or screenshot files into git.
 7. **Milestone branches and dependent PRs:** Gemini CLI has no `orchestrate` or `pr-stack` tools.
    Execute independent milestones sequentially in the current checkout (or in owner-approved `git worktree` checkouts) under `references/milestones.md`.
