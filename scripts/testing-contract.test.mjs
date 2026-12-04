@@ -550,4 +550,22 @@ test("T-IR9: PR evidence rule miner, review checklist template, and Step-5 check
   assert.match(selfReview, /not.*startup|never.*startup|only during.*review/i);
 });
 
+test("happy-flow video is required for visible-flow readiness while privacy/host upload blocks stay local-ready and non-waivable", () => {
+  const core = read("com.github.copilot/rules/core.mdc");
+  assert.doesNotMatch(core, /happy-flow video/i, "core.mdc must remain generic (+0 startup bytes)");
+  assert.match(guidance, /screenshots alone do not prove.*flow/i);
+  assert.match(guidance, /happy-flow video/i);
+  const verifyReport = guidance.split("## Verify and report")[1]?.split("## Conclusion")[0] ?? "";
+  assert.match(verifyReport, /personal-data and secret upload blocks.*videos? and screenshots?|videos? and screenshots?.*personal-data and secret/is);
+  const skillDone = skill.split("- **Done:**")[1]?.split("\n")[0] ?? "";
+  const acceptanceDone = acceptance.split("  - Done:")[1]?.split("\n")[0] ?? "";
+  assert.match(skillDone, /happy-flow video/i);
+  assert.match(acceptanceDone, /happy-flow video/i);
+  const report = skill.split("## 8. Report")[1]?.split("## Stop conditions")[0] ?? "";
+  assert.match(report, /local.*video.*path|local file path/i);
+  assert.match(report, /open, not ready.*happy-flow video/i);
+  assert.ok(Buffer.byteLength(profile, "utf8") <= 5500, "project-profile.md must stay <= 5500 bytes");
+});
+
+
 
