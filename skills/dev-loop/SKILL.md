@@ -11,7 +11,7 @@ Do not skip a step because a change looks small. Each route below says which ste
 
 ## Before you start
 - Read `AGENTS.md`. Find its dev-loop profile: commands, test tiers, heavy builds, the device test, risky areas, and the inline review checklist. Do not read an external `Checklist path` file at startup (`+0` startup bytes; load it only during review). If the profile is missing, tell the owner, and propose one from `assets/project-profile.md`.
-- Read `references/hosts/README.md` to match host-specific steps (UI mockup preview, screenshot upload, child sessions, and `work_ledger_record`) to your runtime environment and available tools, never to the model name. Read `references/hosts/copilot.md` in GitHub Copilot. Outside an active `work-ledger` runtime guard extension, core rules are instruction-only and do not block `git push --force` or `gh pr merge` at runtime.
+- Read `references/hosts/README.md` to match host-specific steps (UI mockup preview, PR media upload, child sessions, and `work_ledger_record`) to your runtime environment and available tools, never to the model name. Read `references/hosts/copilot.md` in GitHub Copilot. Outside an active `work-ledger` runtime guard extension, core rules are instruction-only and do not block `git push --force` or `gh pr merge` at runtime.
 - If the repo has `docs/flows/INDEX.md`, read it and the flow docs for the area. Use the `flow-docs` skill. If the profile says that the repo has no flow docs, skip the flow-doc work in each step.
 - To resume a task, find its plan in `docs/superpowers/plans/`. Read the plan, its ledger (`.superpowers/sdd/<plan>/progress.md`) if it has one, and `git log`. Do not do the done tasks again.
 - For each substantive change, read `references/testing.md` before implementation.
@@ -152,7 +152,8 @@ Commit all changes first. Do this step after the last commit to the branch, so t
   Ask the monitor to correct a conflicting grant before device use. Follow the project recovery procedure after FAIL or BLOCKED.
   Keep the project's data, version, and uninstall safeguards. Ask the owner only when no device is connected or a step needs a sign-in.
 - Fill in the PR's "Device handoff" section from the final device check. Report the selected keyboard or app separately from the installed test build.
-- When an unwaived device test or UI test checks a visible flow (for both features and bug fixes), record at least one continuous happy-flow video from the initial action to the final verified outcome, and take screenshots of validated screens. Record the happy-flow video once at this final Step 6 `Verify` pass at `HEAD`; do not record videos or inspect video frames during Step 3 `Build` or intermediate debug loops. Keep all videos and screenshots in a local folder outside the repo, confirm each video file is non-empty and complete, and never commit them. If video capture fails on an unwaived visible-flow check, do not mark the case `passed`; save the failure handoff under `references/testing.md` and log the failure in `## Test tool feedback`.
+- For a UI change, take a screenshot of each validated screen in a local folder outside the repo.
+- When an unwaived device test or UI test checks a visible flow (for features and bug fixes), record at least one continuous happy-flow video from start to final outcome. Record the happy-flow video once at this final Step 6 `Verify` pass at `HEAD`; do not record videos or inspect frames during Step 3 `Build` or debug loops. Keep all videos and screenshots outside the repo, confirm each video file is non-empty and complete, and never commit them. If video capture fails on an unwaived visible-flow check, do not mark the case `passed`; save the failure handoff under `references/testing.md` and log the failure in `## Test tool feedback`.
 - Note each gap of the test tool, each workaround and its reason, and each unreliable step for the "Test tool feedback" section of the PR body.
 - Write each result as evidence: `<check>: <command or scenario> → <result> at <sha7>`.
 - If an unwaived check stops, save the failure handoff under `references/testing.md`.
@@ -162,11 +163,13 @@ Commit all changes first. Do this step after the last commit to the branch, so t
 - Use `verification-before-completion` before you say "done".
 
 ## 7. Ship
-- When Step 6 tested a visible flow or UI screen, fill in `## Screenshots` (including `### Happy-flow video`) before you open the PR; otherwise write `none: <reason>`:
-  - Extract and inspect frames across the start, key transitions, and end of each video, and look at each screenshot. If any frame or screenshot shows personal data or a secret, or if you cannot inspect frames across the video, do not upload it. Personal-data and secret upload blocks are never waivable.
+- When Step 6 tested a visible flow or UI screen, fill in `## Screenshots` (including `### Happy-flow video` when a flow ran) before you open the PR; otherwise write `none: <reason>`:
+  - Extract and inspect frames across the start, key transitions, and end of each video, and look at each screenshot.
+  - If any frame or screenshot shows personal data or a secret, or if you cannot view a screenshot, cannot inspect frames across the video, or are not sure, do not upload it. Personal-data, secret, and uninspectable-media upload blocks are never waivable.
   - Personal data is a name, an email address, a phone number, an account photo, private text, a notification banner, or a local OS username path. A secret is a password, a token, a key, or a one-time code.
-  - Upload safe videos and screenshots with `github-pr-media` when available (`gh pr create/edit --attach <video>` without `#alt`, or manual `uploads.github.com/user-attachments/assets` upload with the video MIME type such as `video/mp4`). Under `### Happy-flow video`, put each `https://github.com/user-attachments/assets/...` video URL alone on its own paragraph line so GitHub renders a video player; never wrap a video URL in `![...](...)` or `<img>`. Put uploaded screenshot URLs in the HTML `<table>` without Markdown image lines.
-  - When a video or screenshot is not uploaded (personal data or secret, uninspectable frames, `github-pr-media` unavailable on your coding host, or upload error), follow `references/hosts/README.md`: delete the empty HTML table when no screenshot is uploaded, and record `<filename> (<scenario>) — not uploaded: <exact reason>` in `## Screenshots` without personal data or machine-specific `/Users/...` paths. Do not stop for an unuploaded file when the complete local happy-flow video exists.
+  - Upload safe videos and screenshots with `github-pr-media` when available (`gh pr create/edit --attach <video>` without `#alt`, or manual `uploads.github.com/user-attachments/assets` upload with the video MIME type such as `video/mp4`).
+  - Under `### Happy-flow video`, put each `https://github.com/user-attachments/assets/...` video URL alone on its own paragraph line (moving any URL that `--attach` appended at the bottom via `gh pr edit`) so GitHub renders a video player. Never wrap a video URL in `![...](...)` or `<img>`. Put uploaded screenshot URLs in the HTML `<table>` without Markdown image lines.
+  - When a video or screenshot is not uploaded (personal data or secret, uninspectable frames, `github-pr-media` unavailable on your coding host, or upload error), follow `references/hosts/README.md`. Delete the empty HTML table when no screenshot is uploaded. Record `<filename> (<scenario>) — not uploaded: <exact reason>` in `## Screenshots` without personal data or machine-specific `/Users/...` paths. Do not stop for an unuploaded file when the complete local happy-flow video exists.
   - Never commit videos or screenshots.
 - Each push starts CI and a Copilot review, and both cost Actions minutes. Do not push the branch before this step. Push once to open the PR, and then once for each review round.
 - Push the branch, and open a PR with a body from `assets/pr-body.md`. Fill in the evidence, the Test tool feedback, and the Dev-loop feedback.
@@ -208,7 +211,7 @@ Before a PR exists, use "Work is not ready" rather than inventing a PR number.
 Use these fields in order; omit only fields that do not apply:
 ```
 PR #<N> is <ready | ready with owner waiver (<case IDs>) | open, not ready: reason>: <one-line summary>.
-Passed scope: <cases or behavior actually checked, result, evidence, and tested identity>.
+Passed scope: <cases or behavior actually checked, happy-flow video status when applicable, result, evidence, and tested identity>.
 Owner waivers: <case IDs, direct owner chat quote/reference, raw status, and unverified behavior; omit when none>.
 Required gaps: <unwaived case and status; product failure | tool failure | environment blocker | unknown cause; or none>.
 Next action: <smallest permitted action that addresses the blocker or completes the remaining work>.
@@ -219,7 +222,7 @@ Please check: <the one or two things that only a person can check; include the e
 Keep the passed scope narrower than the evidence: a cold process start does not itself prove a fresh installation.
 When every other Done gate is satisfied (including open PR, head-commit PR checks, independent review coverage, and stopped review rounds), all unwaived required cases pass, and one or more required test cases are `waived` by a direct typed owner chat message, lead the first sentence with `ready with owner waiver (<case IDs>)` and never claim that all required checks passed; if any non-waivable gate is unmet, report `open, not ready: <reason>`.
 When required acceptance is incomplete, report that state instead of leading with "fixed" or "yes".
-When an unwaived visible-flow device or UI test lacks a complete local happy-flow video at the head commit, report `open, not ready: happy-flow video missing (<reason>)` (or `Work is not ready` before a PR exists); when the local happy-flow video exists at the head commit and upload was skipped for privacy or host limits, keep the PR `ready` and give the local video path in `Please check`.
+When an unwaived visible-flow device or UI test lacks a complete local happy-flow video at the head commit, report `open, not ready: happy-flow video missing (<reason>)` (or `Work is not ready` before a PR exists). When the local happy-flow video exists at the head commit and upload was skipped for privacy, uninspectable frames, host limits, or upload error, preserve readiness and give the local video path in `Please check`.
 During active absence mode or owner return, include the saved decision and blocker handoff from `references/absence-mode.md`.
 Do not claim acceptance is complete when a required decision or check remains blocked.
 Include the acceptance-to-case evidence links, owner waivers, required blockers, and optional limits under `references/testing.md`.
