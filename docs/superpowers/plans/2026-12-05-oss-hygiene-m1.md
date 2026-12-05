@@ -42,7 +42,7 @@
 
 | Milestone ID | Observable result | Acceptance checks / evidence | Dependencies / evidence | Branch / base / reason | Remaining behavior / compatibility limits | Status | Tested / reviewed identity | PR / next action |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `M1` | MIT `LICENSE`, `.gitignore`, community health & issue/PR templates, untracked `.superpowers/`, private-repo line removed, `"license": "MIT"` in all 5 manifests (`0.5.26`) | `T1`–`T4`, `node scripts/check.mjs`, all `13` CI suites, isolated host CLI validation | none (`0` runtime or contract prerequisites on `main`) | `divydvd-open-source-community-launch` -> `main` (independent hygiene scope) | `npx` setup/metrics CLI (`M2`) and concise conversion `README.md` + launch kit (`M3`) remain in later PRs | in progress | none | not published; execute Tasks 1–3 |
+| `M1` | MIT `LICENSE`, `.gitignore`, community health & issue/PR templates, untracked `.superpowers/`, private-repo line removed, `"license": "MIT"` in all 5 manifests (`0.5.26`) | `T1`–`T4`, `node scripts/check.mjs`, all `13` CI suites, isolated host CLI validation | none (`0` runtime or contract prerequisites on `main`) | `divydvd-open-source-community-launch` -> `main` (independent hygiene scope) | `npx` setup/metrics CLI (`M2`) and concise conversion `README.md` + launch kit (`M3`) remain in later PRs | verified | `3342866` | open PR against `main`, then present `M2` design gate |
 | `M2` | Zero-dependency `scripts/init-project.mjs` (`--host copilot\|claude\|gemini`), root `package.json` (`npx` `init` + `metrics`), and `tools/work-ledger/` boundary clarity | `init-project.test.mjs`, `npx` smoke check, `tools/work-ledger/package.test.mjs`, `node scripts/check.mjs`, all CI suites | runtime-independent of `M1` on `main`; requires `M2` design approval (`Core Rule 5`) before coding | child worktree session -> `main` (merges `main` if `M1` lands first to avoid `CHANGELOG.md` / manifest version conflict) | Concise `README.md`, extracted `docs/reference/application-checks.md`, `demo.tape`, and `Show HN` kit remain in `M3` | planned | none | not published; present `M2` design gate after `M1` PR opens |
 | `M3` | `docs/reference/application-checks.md` extraction, `< 180`-line conversion `README.md` with Mermaid flow + Sponsors, `docs/assets/demo.tape`, and `gh repo edit` + `Show HN` kit | `node scripts/check.mjs`, updated/preserved `testing-contract.test.mjs`, `budget-mode.test.mjs`, `portability-contract.test.mjs`, all CI suites | depends on `M1` (`LICENSE`, `FUNDING.yml`) and `M2` (`npx github:divydvd/dev-loop init` / `metrics` CLI) so `README.md` never advertises missing files or commands | child worktree session -> `main` after `M1`+`M2` merge (or stacked on `M2` before merge) | Live GitHub repo topic edits require owner confirmation | planned | none | not published; starts after `M1` and `M2` |
 
@@ -52,16 +52,16 @@
 
 | Case | Requirement / risk | Required? | Setup / input | Expected result | Method | Test location | Status | Evidence | Tested identity |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | Five-manifest `"license": "MIT"` parity (`0.5.26`), `checkRepo` drift/blank/non-string rejection, and backward compatibility with minimal fixtures omitting `license` | yes | `withFixtureRepo` permutations + real repo manifests + `CHANGELOG.md` | Rejects blank/non-string `plugin.license`, rejects drifted/missing child manifest `license` when `plugin.license` is set, rejects child-only `license` when `plugin.license` is omitted, keeps minimal fixtures green, and verifies real repo `0.5.26` `"MIT"` parity | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-1`), `scripts/release.test.mjs` | not run | none | none |
-| T2 | Community health files (`LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`) and `.gitignore` path boundary | yes | Real repo root files + `git check-ignore` probes | MIT `LICENSE` names `Divy Dwivedi`; `.gitignore` matches `.DS_Store`, `node_modules/`, `.superpowers/`, `.env*`, `*.log` while leaving `docs/superpowers/` and `.github/` unignored; YAML issue forms & PR template have required fields and valid repo references | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-2`) | not run | none | none |
-| T3 | Internal leak removal (`git rm --cached` on `.superpowers/...` and deletion of `README.md` private-repo claim) without breaking `README.md` anchors | yes | `git ls-files .superpowers` + `README.md` content + existing contract suites | `git ls-files .superpowers` returns empty; `README.md` omits `This repo is private` while passing `testing-contract.test.mjs`, `budget-mode.test.mjs`, and `portability-contract.test.mjs` | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-3`), `scripts/testing-contract.test.mjs`, `scripts/budget-mode.test.mjs` | not run | none | none |
-| T4 | Strict host CLI validation + startup byte ceiling (`core.mdc` `0` diff) | yes | Isolated `COPILOT_HOME`, `CLAUDE_CONFIG_DIR`, and `GEMINI_CLI_HOME` against repo root | `copilot instruction list` & `copilot skill list`, `claude plugin validate --strict --json .`, and `gemini extensions validate .` exit `0`; `core.mdc` and `dev-loop-context.md` have `0` diff lines | automated + CLI smoke | `scripts/portability-contract.test.mjs` (`T-M2-2`, `T-M3-2`) + isolated CLI smoke | not run | none | none |
+| T1 | Five-manifest `"license": "MIT"` parity (`0.5.26`), `checkRepo` drift/blank/whitespace/non-string/root-marketplace rejection, and backward compatibility with minimal fixtures omitting `license` | yes | `withFixtureRepo` permutations + real repo manifests + `CHANGELOG.md` | Rejects blank/whitespace-padded/non-string `plugin.license`, rejects root-level `marketplace.json` `license`, rejects drifted/missing child manifest `license` when `plugin.license` is set, rejects child-only `license` when `plugin.license` is omitted, keeps minimal fixtures green, and verifies real repo `0.5.26` `"MIT"` parity | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-1`), `scripts/release.test.mjs` | passed | `node scripts/check.mjs` (`0` faults) + `portability-contract.test.mjs` & `release.test.mjs` (`22/22` pass) | `c5de1eb` + `3342866` |
+| T2 | Community health files (`LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md`), `.gitignore` path boundary, and zero local user-path leaks | yes | Real repo root files + `git check-ignore` probes (`nested/.env.production` included) | MIT `LICENSE` names `Divy Dwivedi`; `.gitignore` matches `.DS_Store`, `node_modules/`, `.superpowers/`, `.env*`, `*.log` while leaving `docs/superpowers/` and `.github/` unignored; YAML issue forms & PR template have required fields, valid repo references, and zero local OS-username path leaks | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-2`) | passed | `portability-contract.test.mjs` (`T-OSS-M1-2` pass, `15/15` suite pass) | `289c399` + `3342866` |
+| T3 | Internal leak removal (`git rm --cached` on `.superpowers/...` and deletion of `README.md` private-repo claim) without breaking `README.md` anchors | yes | `git ls-files .superpowers` + `README.md` content + existing contract suites | `git ls-files .superpowers` returns empty; `README.md` omits `This repo is private` while passing `testing-contract.test.mjs`, `budget-mode.test.mjs`, and `portability-contract.test.mjs` | automated | `scripts/portability-contract.test.mjs` (`T-OSS-M1-3`), `scripts/testing-contract.test.mjs`, `scripts/budget-mode.test.mjs` | passed | `161/161` `scripts/*.test.mjs` + `261/262` (`1` skipped) `tools/work-ledger/*.test.mjs` pass | `d4da554` + `3342866` |
+| T4 | Strict host CLI validation + startup byte ceiling (`core.mdc` `0` diff) | yes | Isolated `COPILOT_HOME`, `CLAUDE_CONFIG_DIR`, and `GEMINI_CLI_HOME` against repo root | `copilot instruction list` & `copilot skill list`, `claude plugin validate --strict --json .`, and `gemini extensions validate .` exit `0`; `core.mdc` and `dev-loop-context.md` have `0` diff lines | automated + CLI smoke | `scripts/portability-contract.test.mjs` (`T-M2-2`, `T-M3-2`) + isolated CLI smoke | passed | Isolated `COPILOT_HOME` (`dev-loop v0.5.26`), `claude plugin validate --strict --json .` (`0` errors, `0` warnings), `gemini extensions validate .` (`valid`), `core.mdc` `0` diff | `d4da554` + `3342866` |
 
-- Category assessment: `boundaries and invalid input` (non-string/blank/one-sided `license`, `.gitignore` path anchoring vs `docs/superpowers/`) -> `T1`, `T2`, `T3`; `existing consumers` (`check.mjs` fixture callers, Copilot/Claude/Gemini strict CLI validators, `README.md` test parsers, `release.mjs`) -> `T1`–`T4`; `permissions and state changes` (`git ls-files` index vs `.gitignore` local state, `SECURITY.md` private advisory reporting) -> `T2`, `T3`; `concurrency and retries`, `partial failure and recovery`, `UI, accessibility, and device`, `migration and compatibility`, `performance` -> excluded because Milestone 1 adds static OSS metadata/templates and constant-time JSON property checks with no UI, concurrent I/O, or runtime state migration.
+- Category assessment: `boundaries and invalid input` (non-string/blank/whitespace/root-marketplace/one-sided `license`, `.gitignore` path anchoring vs `docs/superpowers/`) -> `T1`, `T2`, `T3`; `existing consumers` (`check.mjs` fixture callers, Copilot/Claude/Gemini strict CLI validators, `README.md` test parsers, `release.mjs`) -> `T1`–`T4`; `permissions and state changes` (`git ls-files` index vs `.gitignore` local state, `SECURITY.md` private advisory reporting) -> `T2`, `T3`; `concurrency and retries`, `partial failure and recovery`, `UI, accessibility, and device`, `migration and compatibility`, `performance` -> excluded because Milestone 1 adds static OSS metadata/templates and constant-time JSON property checks with no UI, concurrent I/O, or runtime state migration.
 - Owner waivers: none
-- Required blockers: `T1`–`T4` not yet run (pre-implementation)
+- Required blockers: none
 - Optional limits: none
-- Reassessment: initial pre-implementation matrix saved before Task 1 edits.
+- Reassessment: reassessed after Tasks 1–3 (`d4da554`), Step-5 `panel` + `skeptic-judge` review fixes (`3342866`), and clean `single` follow-up review (`3342866`); all `4` required cases (`T1`–`T4`) pass.
 
 ---
 
@@ -119,7 +119,7 @@
 - Consumes: `checkRepo(repoRoot)` exported from `scripts/check.mjs`
 - Produces: `checkManifest()` `license` parity enforcement across all 5 manifests (plus optional `.codex-plugin/plugin.json`) and version `0.5.26` with `"license": "MIT"`
 
-- [ ] **Step 1: Write failing test `T-OSS-M1-1` in `scripts/portability-contract.test.mjs`**
+- [x] **Step 1: Write failing test `T-OSS-M1-1` in `scripts/portability-contract.test.mjs`**
 
 Add `T-OSS-M1-1` asserting:
 1. In `withFixtureRepo`, setting `plugin.license = ""` or `plugin.license = 123` produces a `plugin.json` `license` fault in `checkRepo(dir)`.
@@ -127,24 +127,24 @@ Add `T-OSS-M1-1` asserting:
 3. Setting `"license": "MIT"` on a child manifest while `plugin.json` omits `license` produces a `license` fault.
 4. Real repository `plugin.json`, `.claude-plugin/plugin.json`, `gemini-extension.json`, `.github/plugin/marketplace.json` (`plugins[0]`), and `.claude-plugin/marketplace.json` (`plugins[0]`) all equal `"MIT"` at version `"0.5.26"`, and `CHANGELOG.md` has `## 0.5.26`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `env -u NODE_TEST_CONTEXT node --test --test-name-pattern="T-OSS-M1-1" scripts/portability-contract.test.mjs`
 Expected: FAIL (`checkRepo` returns `[]` on blank/drifted `license` and real repo manifests lack `"license": "MIT"` / `"0.5.26"`).
 
-- [ ] **Step 3: Implement `license` parity in `scripts/check.mjs` and update manifests + `CHANGELOG.md` to `0.5.26`**
+- [x] **Step 3: Implement `license` parity in `scripts/check.mjs` and update manifests + `CHANGELOG.md` to `0.5.26`**
 
 In `scripts/check.mjs` `checkManifest()`:
 - Validate `plugin.license` when `plugin.license !== undefined`: require `typeof plugin.license === "string" && plugin.license.trim().length > 0`.
 - Helper `checkChildLicense(targetPath, childObj)`: if `hasPluginLicense`, require `childObj.license === plugin.license`; else if `childObj.license !== undefined`, emit fault (`license "${childObj.license}" is set while plugin.json has no license`). Apply to `entry` in `.github/plugin/marketplace.json`, each present `host` manifest (`.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `gemini-extension.json`), and `claudeEntry` in `.claude-plugin/marketplace.json`.
 - Update all 5 manifests to `"version": "0.5.26"` and `"license": "MIT"`, and add `## 0.5.26 (2026-12-05)` to `CHANGELOG.md`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `node scripts/check.mjs && env -u NODE_TEST_CONTEXT node --test scripts/portability-contract.test.mjs scripts/release.test.mjs`
 Expected: PASS (`check: no faults` and all tests in both suites pass).
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add docs/superpowers/specs/2026-12-05-oss-community-launch-m1-design.md docs/superpowers/plans/2026-12-05-oss-hygiene-m1.md scripts/check.mjs scripts/portability-contract.test.mjs plugin.json .github/plugin/marketplace.json .claude-plugin/plugin.json .claude-plugin/marketplace.json gemini-extension.json CHANGELOG.md
@@ -163,7 +163,7 @@ git commit -m "feat(check): enforce manifest MIT license parity and bump to 0.5.
 - Consumes: `sanitizedEnv()` in `scripts/portability-contract.test.mjs`
 - Produces: root `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, and `.github/PULL_REQUEST_TEMPLATE.md`
 
-- [ ] **Step 1: Write failing test `T-OSS-M1-2` in `scripts/portability-contract.test.mjs`**
+- [x] **Step 1: Write failing test `T-OSS-M1-2` in `scripts/portability-contract.test.mjs`**
 
 Add `T-OSS-M1-2` asserting:
 1. `LICENSE` contains `MIT License` and `Copyright (c) 2026 Divy Dwivedi`.
@@ -172,24 +172,24 @@ Add `T-OSS-M1-2` asserting:
 4. `.github/FUNDING.yml` contains `github: [divydvd]`.
 5. `.github/ISSUE_TEMPLATE/bug_report.yml` and `feature_request.yml` have `name:`, `description:`, `title:`, `body:`, and input `id:`/`label:` entries; `.github/ISSUE_TEMPLATE/config.yml` sets `blank_issues_enabled:`; `.github/PULL_REQUEST_TEMPLATE.md` references `node scripts/check.mjs`, `CHANGELOG.md`, and `skills/dev-loop/assets/pr-body.md`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `env -u NODE_TEST_CONTEXT node --test --test-name-pattern="T-OSS-M1-2" scripts/portability-contract.test.mjs`
 Expected: FAIL (`ENOENT: no such file or directory, open '.../LICENSE'`).
 
-- [ ] **Step 3: Create `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, and `.github/PULL_REQUEST_TEMPLATE.md`**
+- [x] **Step 3: Create `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, and `.github/PULL_REQUEST_TEMPLATE.md`**
 
 Create each file in ASD-STE100 prose:
 - `LICENSE`: standard MIT license text with `Copyright (c) 2026 Divy Dwivedi`.
 - `.gitignore`: `.DS_Store`, `node_modules/`, `/.superpowers/`, `.env*`, `*.log`.
 - `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml,config.yml}`, and `.github/PULL_REQUEST_TEMPLATE.md`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `env -u NODE_TEST_CONTEXT node --test --test-name-pattern="T-OSS-M1-2" scripts/portability-contract.test.mjs`
 Expected: PASS.
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add LICENSE .gitignore CONTRIBUTING.md SECURITY.md .github/FUNDING.yml .github/ISSUE_TEMPLATE/bug_report.yml .github/ISSUE_TEMPLATE/feature_request.yml .github/ISSUE_TEMPLATE/config.yml .github/PULL_REQUEST_TEMPLATE.md scripts/portability-contract.test.mjs
@@ -210,22 +210,22 @@ git commit -m "docs(oss): add MIT license, gitignore, community guides, and GitH
 - Consumes: `.gitignore` from Task 2 (`/.superpowers/`)
 - Produces: zero tracked files under `.superpowers/` and `README.md` without the stale private-repo claim
 
-- [ ] **Step 1: Write failing test `T-OSS-M1-3` in `scripts/portability-contract.test.mjs`**
+- [x] **Step 1: Write failing test `T-OSS-M1-3` in `scripts/portability-contract.test.mjs`**
 
 Add `T-OSS-M1-3` asserting:
 1. `spawnSync("git", ["ls-files", ".superpowers"], { cwd: REPO_ROOT, env: sanitizedEnv(), encoding: "utf8" }).stdout.trim()` equals `""`.
 2. `README.md` does not match `/This repo is private/i`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `env -u NODE_TEST_CONTEXT node --test --test-name-pattern="T-OSS-M1-3" scripts/portability-contract.test.mjs`
 Expected: FAIL (`git ls-files .superpowers` lists `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` and `README.md` matches `This repo is private`).
 
-- [ ] **Step 3: Untrack `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` and remove line 639 from `README.md`**
+- [x] **Step 3: Untrack `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` and remove line 639 from `README.md`**
 
 Run `git rm --cached .superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` and delete `- This repo is private. The Copilot cloud agent may not be able to read it.` from `README.md`.
 
-- [ ] **Step 4: Run full validation suite and isolated host CLI smoke checks**
+- [x] **Step 4: Run full validation suite and isolated host CLI smoke checks**
 
 Run:
 1. `node scripts/check.mjs`
@@ -233,7 +233,7 @@ Run:
 3. Isolated `COPILOT_HOME` (`copilot instruction list`, `copilot skill list`), `claude plugin validate --strict --json .`, and `gemini extensions validate .`
 Expected: all pass (`0` faults, `0` failed tests, `0` diff lines on `com.github.copilot/rules/core.mdc`).
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add README.md scripts/portability-contract.test.mjs docs/superpowers/plans/2026-12-05-oss-hygiene-m1.md
@@ -246,5 +246,15 @@ git commit -m "chore(oss): untrack .superpowers ledger and remove stale private-
 - `2026-12-05`: Owner approved 3-milestone delivery plan and Milestone 1 design (`Approve as proposed (recommended)`). Spec saved to `docs/superpowers/specs/2026-12-05-oss-community-launch-m1-design.md`. Plan and pre-implementation test matrix saved here before code edits. Executing inline via `executing-plans` (`Core Rule 7`: `3 <= 6` tasks, `0` risky areas).
 - `2026-12-05`: Task 1 complete (`d8f72d9..c5de1eb`): added `T-OSS-M1-1`, enforced cross-manifest `license` validation and parity in `scripts/check.mjs`, bumped all 5 manifests to `0.5.26` with `"license": "MIT"`, and added `CHANGELOG.md` `0.5.26` entry (`20/20` tests pass in `portability-contract.test.mjs` + `release.test.mjs`).
 - `2026-12-05`: Task 2 complete (`c5de1eb..289c399`): added `T-OSS-M1-2` and created `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml,config.yml}`, and `.github/PULL_REQUEST_TEMPLATE.md` (`check: no faults`, `T-OSS-M1-2` pass).
-- `2026-12-05`: Task 3 complete: added `T-OSS-M1-3`, untracked `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` via `git rm --cached`, removed stale private-repo bullet from `README.md`, and verified `node scripts/check.mjs` (`0` faults), `161/161` `scripts/*.test.mjs`, `261/262` (`1` skipped) `tools/work-ledger/*.test.mjs`, and isolated `copilot` / `claude --strict` / `gemini` CLI checks.
+- `2026-12-05`: Task 3 complete (`289c399..d4da554`): added `T-OSS-M1-3`, untracked `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` via `git rm --cached`, removed stale private-repo bullet from `README.md`, and verified `node scripts/check.mjs` (`0` faults), `161/161` `scripts/*.test.mjs`, `261/262` (`1` skipped) `tools/work-ledger/*.test.mjs`, and isolated `copilot` / `claude --strict` / `gemini` CLI checks.
+- `2026-12-05`: Step-5 `panel` review (`arch-correctness`, `concurrency-state`, `security-privacy` -> `skeptic-judge`) at `d4da554`:
+  - `Final: fixed SJ-1` (`d4da554..3342866`): rejected whitespace-padded `plugin.license` (`" MIT "`) and root-level `marketplace.json` `license` keys in `scripts/check.mjs`, and expanded `T-OSS-M1-1` & `T-OSS-M1-2` (`nested/.env.production` + local path leak checks across all 11 Milestone 1 files) via RED->GREEN (`161/161` pass).
+  - `Final: fixed SJ-2`: updated `Milestone record`, `Compact test matrix` (`T1`–`T4`), and task checkboxes with verified commit identities and evidence.
+  - `Final: minor (deferred): SJ-3` — `CONTRIBUTING.md:20-26` could annotate `.github/plugin/marketplace.json` and `.claude-plugin/marketplace.json` bullets to note `metadata.version` + `plugins[0].license` rather than root-level `license` (now caught immediately by `scripts/check.mjs`).
+  - `Final: Ruling`: `README.md:574` two-manifest phrasing (`arch-correctness` `declinedToJudge`) — Milestone 3 owns the `README.md` conversion rewrite and reference extraction, so keeping `README.md` untouched beyond line-639 deletion preserves clean M1/M3 PR boundaries while `check.mjs` enforces all five manifests — cost if wrong: temporary `README.md` lag until M3 merges.
+  - `Final: Ruling`: `concurrency-state F-1` cascading child-drift suppression when `plugin.json` `license` is malformed — `check.mjs` already faults `plugin.json` directly on blank, whitespace-padded, or non-string `license`, avoiding duplicate child-drift noise — cost if wrong: a second fault appears if a child manifest also drifted.
+  - `Final: Ruling`: `security-privacy F-1` historical local path strings in six older `docs/superpowers/plans/2026-10..11-*.md` files — core rules forbid unrelated edits outside approved Milestone 1 scope, and archived plan logs hold no secrets or tokens — cost if wrong: archived local path strings remain visible unless scrubbed in a dedicated cleanup.
+  - `Final: Ruling`: `security-privacy F-2` `checkExistingFileInsideDir` on pre-existing `plugin.json`, `.github/plugin/marketplace.json`, and `CHANGELOG.md` reads — those lines predate Milestone 1 and were untouched — cost if wrong: symlink-escape behavior on those three root reads stays unchanged from `main`.
+  - Follow-up `single-reviewer` (`d4da554..3342866`): `verdict: clean`, `0` findings, `0` missing test cases.
+
 
