@@ -173,9 +173,12 @@ function checkManifest() {
   if (!PLUGIN_NAME.test(plugin.name ?? "")) fault(pluginPath, `name "${plugin.name}" is not valid`);
   const version = typeof plugin.version === "string" ? plugin.version : "";
   if (!version) fault(pluginPath, "version is missing or is not a string");
-  const hasPluginLicense = typeof plugin.license === "string" && plugin.license.trim().length > 0;
+  const hasPluginLicense =
+    typeof plugin.license === "string" &&
+    plugin.license.trim().length > 0 &&
+    plugin.license.trim() === plugin.license;
   if (plugin.license !== undefined && !hasPluginLicense) {
-    fault(pluginPath, "license must be a non-empty string when specified");
+    fault(pluginPath, "license must be a trimmed non-empty string when specified");
   }
   const checkChildLicense = (targetPath, childObj) => {
     if (hasPluginLicense) {
@@ -187,6 +190,9 @@ function checkManifest() {
     }
   };
 
+  if (market.license !== undefined) {
+    fault(marketPath, "license must be set on plugins[0].license, not at marketplace.json root");
+  }
   if (!Array.isArray(market.plugins)) {
     fault(marketPath, "plugins must be an array");
   } else {
@@ -234,6 +240,9 @@ function checkManifest() {
       if (claudeMarket) {
         if (claudeMarket.name !== plugin.name) {
           fault(claudeMarketPath, `name "${claudeMarket.name}" differs from plugin.json name "${plugin.name}"`);
+        }
+        if (claudeMarket.license !== undefined) {
+          fault(claudeMarketPath, "license must be set on plugins[0].license, not at marketplace.json root");
         }
         if (!Array.isArray(claudeMarket.plugins)) {
           fault(claudeMarketPath, "plugins must be an array");

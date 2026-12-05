@@ -1666,8 +1666,8 @@ test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity acro
     );
   });
 
-  // 2. Blank or non-string plugin.json license faults
-  for (const badLicense of ["", "   ", 123, null]) {
+  // 2. Blank, whitespace-padded, or non-string plugin.json license faults
+  for (const badLicense of ["", "   ", " MIT ", 123, null]) {
     withFixtureRepo((dir) => {
       writeFileSync(
         join(dir, "plugin.json"),
@@ -1680,7 +1680,7 @@ test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity acro
       );
       const faults = checkMod.checkRepo(dir);
       assert.ok(
-        faults.some((f) => f.includes("plugin.json") && f.includes("license")),
+        faults.some((f) => f.startsWith("plugin.json:") && f.includes("license")),
         `expected plugin.json license fault for ${JSON.stringify(badLicense)}, got: ${faults.join("; ")}`,
       );
     });
@@ -1740,10 +1740,28 @@ test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity acro
         ".github/plugin/marketplace.json",
         { name: "dev-loop", metadata: { version: "0.5.13" }, plugins: [{ name: "dev-loop", version: "0.5.13" }] },
       ],
+      [
+        ".github/plugin/marketplace.json",
+        {
+          name: "dev-loop",
+          license: "MIT",
+          metadata: { version: "0.5.13" },
+          plugins: [{ name: "dev-loop", version: "0.5.13", license: "MIT" }],
+        },
+      ],
       [".claude-plugin/plugin.json", { name: "dev-loop", version: "0.5.13", license: "Apache-2.0" }],
       [
         ".claude-plugin/marketplace.json",
         { name: "dev-loop", metadata: { version: "0.5.13" }, plugins: [{ name: "dev-loop", version: "0.5.13", license: "BSD-3-Clause" }] },
+      ],
+      [
+        ".claude-plugin/marketplace.json",
+        {
+          name: "dev-loop",
+          license: "MIT",
+          metadata: { version: "0.5.13" },
+          plugins: [{ name: "dev-loop", version: "0.5.13", license: "MIT" }],
+        },
       ],
       [".codex-plugin/plugin.json", { name: "dev-loop", version: "0.5.13" }],
       ["gemini-extension.json", { name: "dev-loop", version: "0.5.13", contextFileName: "dev-loop-context.md" }],
@@ -1752,7 +1770,7 @@ test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity acro
       writeFileSync(join(dir, relPath), JSON.stringify(driftedContent));
       const faults = checkMod.checkRepo(dir);
       assert.ok(
-        faults.some((f) => f.includes(relPath) && f.includes("license")),
+        faults.some((f) => f.startsWith(`${relPath}:`) && f.includes("license")),
         `expected license drift fault on ${relPath}, got: ${faults.join("; ")}`,
       );
     }
@@ -1791,6 +1809,7 @@ test("T-OSS-M1-2: repository includes MIT LICENSE, scoped .gitignore, community 
     ".superpowers/sdd/plan/progress.md",
     ".env",
     ".env.local",
+    "nested/.env.production",
     "debug.log",
     "logs/run.log",
   ]) {
@@ -1850,6 +1869,27 @@ test("T-OSS-M1-2: repository includes MIT LICENSE, scoped .gitignore, community 
   assert.match(prTemplate, /node scripts\/check\.mjs/);
   assert.match(prTemplate, /CHANGELOG\.md/);
   assert.match(prTemplate, /skills\/dev-loop\/assets\/pr-body\.md/);
+
+  for (const m1RelPath of [
+    "LICENSE",
+    ".gitignore",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    ".github/FUNDING.yml",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
+    ".github/ISSUE_TEMPLATE/feature_request.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "docs/superpowers/specs/2026-12-05-oss-community-launch-m1-design.md",
+    "docs/superpowers/plans/2026-12-05-oss-hygiene-m1.md",
+  ]) {
+    const content = readFileSync(join(REPO_ROOT, m1RelPath), "utf8");
+    assert.doesNotMatch(
+      content,
+      /\/Users\/|\/home\/|\/Volumes\/|C:\\Users\\/,
+      `${m1RelPath} must not contain machine-specific local user paths`,
+    );
+  }
 });
 
 test("T-OSS-M1-3: git index tracks zero .superpowers files and README.md omits stale private-repo claim", () => {
