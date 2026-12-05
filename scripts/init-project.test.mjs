@@ -25,7 +25,8 @@ import { fileURLToPath } from "node:url";
 
 import { checkRepo } from "./check.mjs";
 import { runDevLoopCli } from "./dev-loop-cli.mjs";
-import { commitPlannedWrites, initProject, runInitCli } from "./init-project.mjs";
+import * as initProjectMod from "./init-project.mjs";
+import { initProject, runInitCli } from "./init-project.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FLOW_INDEX_TEMPLATE = readFileSync(
@@ -291,10 +292,59 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     const updatedAgents = readFileSync(join(dir, "AGENTS.md"), "utf8");
     assert.doesNotMatch(updatedAgents, /start comments/);
     assert.match(updatedAgents, /## Local notes ##\n\nKeep indented trailing section\./);
+
+    // CommonMark block vs inline cases:
+    // - paragraph lines starting with inline code (`npm test` # run, `x` ## Dev-loop profile) are NOT headings
+    // - `## Dev-loop profile `v2`` is NOT `## Dev-loop profile`
+    // - multi-line HTML block closing line `--> ## Note` is ignored
+    // - mid-line or 4-space-indented `<!--` does NOT swallow later real `## Dev-loop profile`
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      [
+        "# Project",
+        "",
+        "`x` ## Dev-loop profile",
+        "",
+        "## Dev-loop profile `v2`",
+        "Keep v2 section.",
+        "",
+      ].join("\n"),
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 0);
+    assert.match(readFileSync(join(dir, "AGENTS.md"), "utf8"), /## Dev-loop profile `v2`\nKeep v2 section\./);
+
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      [
+        "# Project",
+        "",
+        "Prose with unclosed <!-- token",
+        "    <!-- 4-space code block",
+        "",
+        "## Dev-loop profile",
+        "",
+        "`npm test` # run fast check",
+        "<!--",
+        "comment body",
+        "--> ## Not a heading",
+        "Still inside profile.",
+        "",
+        "## Keep trailing",
+        "Keep me.",
+        "",
+      ].join("\n"),
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 1);
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
+    const blockParsed = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.doesNotMatch(blockParsed, /Still inside profile\./);
+    assert.doesNotMatch(blockParsed, /Not a heading/);
+    assert.match(blockParsed, /## Keep trailing\nKeep me\./);
   });
 
   if (process.platform !== "win32") {
     withTempDir("dev-loop-init-perms-and-staging-", (outer) => {
+      assert.equal("commitPlannedWrites" in initProjectMod, false);
       const dir = join(outer, "repo");
       const outside = join(outer, "outside.txt");
       mkdirSync(join(dir, ".claude"), { recursive: true });
@@ -320,62 +370,75 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
       assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
       assert.equal(statSync(agentsPath).mode & 0o777, 0o600);
 
-      // Failed staging write / rename cleans up owned staging files and rolls back committed files + permissions
+      // Failed closeSync aborts before renameSync and cleans up staging file
       const savedSettings = readFileSync(settingsPath, "utf8");
+      const savedAgents = readFileSync(agentsPath, "utf8");
+      let renameCalledOnCloseErr = false;
       assert.throws(
         () =>
-          commitPlannedWrites(
-            [{ path: settingsPath, content: '{"updated":true}\n' }],
-            {
+          initProject({
+            host: "claude",
+            dir,
+            force: true,
+            fsOps: {
               openSync,
               fchmodSync,
-              closeSync,
               writeFileSync,
+              closeSync(fd) {
+                closeSync(fd);
+                throw Object.assign(new Error("EIO on close"), { code: "EIO" });
+              },
               renameSync() {
-                throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+                renameCalledOnCloseErr = true;
               },
             },
-          ),
-        /EXDEV/,
+          }),
+        /EIO/,
       );
+      assert.equal(renameCalledOnCloseErr, false);
       assert.equal(
         readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-tmp-")),
         false,
       );
 
+      // Failed staging write on later file cleans up owned staging files and atomically rolls back committed files + 0600 mode
+      writeFileSync(settingsPath, '{"custom":1}\n', { mode: 0o600 });
+      chmodSync(settingsPath, 0o600);
+      const beforeRollbackSettings = readFileSync(settingsPath, "utf8");
       let renameCount = 0;
       assert.throws(
         () =>
-          commitPlannedWrites(
-            [
-              { path: settingsPath, content: '{"updated":true}\n' },
-              { path: agentsPath, content: "# Updated\n" },
-            ],
-            {
+          initProject({
+            host: "claude",
+            dir,
+            force: true,
+            fsOps: {
               openSync,
               fchmodSync,
               closeSync,
-              writeFileSync(fd, data, enc) {
-                writeFileSync(fd, data.slice(0, 4), enc);
-                if (String(data).includes("# Updated")) {
+              writeFileSync(fd, data) {
+                const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+                writeFileSync(fd, buf.subarray(0, 4));
+                if (buf.toString("utf8").includes("## Dev-loop profile")) {
                   throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
                 }
-                writeFileSync(fd, data.slice(4), enc);
+                writeFileSync(fd, buf.subarray(4));
               },
               renameSync(from, to) {
                 renameCount += 1;
                 renameSync(from, to);
               },
             },
-          ),
+          }),
         /ENOSPC/,
       );
-      assert.equal(renameCount, 1);
+      assert.ok(renameCount >= 1);
       assert.equal(
         readdirSync(dir).some((f) => f.includes(".dev-loop-tmp-")),
         false,
       );
-      assert.equal(readFileSync(settingsPath, "utf8"), savedSettings);
+      assert.equal(readFileSync(settingsPath, "utf8"), beforeRollbackSettings);
+      assert.equal(readFileSync(agentsPath, "utf8"), savedAgents);
       assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
     });
   }

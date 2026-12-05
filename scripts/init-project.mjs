@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { accessSync, chmodSync, closeSync, constants, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -43,41 +43,17 @@ function findDevLoopProfileRange(text) {
       if (new RegExp(`^ {0,3}${inFence.char}{${inFence.len},}[ \\t]*$`).test(line)) inFence = null;
       continue;
     }
-    if (!inHtmlComment) {
-      const fenceMatch = line.match(/^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/);
-      if (fenceMatch) { const r = fenceMatch[1] ?? fenceMatch[2]; inFence = { char: r[0], len: r.length }; continue; }
+    if (inHtmlComment) {
+      if (line.includes("-->")) inHtmlComment = false;
+      continue;
     }
-    const htmlBlockLine = !inHtmlComment && /^ {0,3}<!--/.test(line);
-    let visible = "";
-    for (let i = 0; i < line.length; ) {
-      if (inHtmlComment) {
-        const closeIdx = line.indexOf("-->", i);
-        if (closeIdx === -1) break;
-        inHtmlComment = false;
-        i = closeIdx + 3;
-      } else if (line[i] === "\\" && i + 1 < line.length) {
-        visible += line.slice(i, i + 2);
-        i += 2;
-      } else if (line.startsWith("<!--", i)) {
-        inHtmlComment = true;
-        i += 4;
-      } else if (line[i] === "`") {
-        let ticks = 0;
-        while (line[i + ticks] === "`") ticks += 1;
-        let j = i + ticks, closed = -1;
-        while (j < line.length) {
-          if (line[j] !== "`") { j += 1; continue; }
-          let run = 0;
-          while (line[j + run] === "`") run += 1;
-          if (run === ticks) { closed = j + run; break; }
-          j += run;
-        }
-        if (closed === -1) { visible += line.slice(i, i + ticks); i += ticks; }
-        else { visible += " "; i = closed; }
-      } else visible += line[i++];
+    const fenceMatch = line.match(/^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/);
+    if (fenceMatch) { const r = fenceMatch[1] ?? fenceMatch[2]; inFence = { char: r[0], len: r.length }; continue; }
+    if (/^ {0,3}<!--/.test(line)) {
+      if (!line.includes("-->")) inHtmlComment = true;
+      continue;
     }
-    if (htmlBlockLine) continue;
-    const headingMatch = visible.match(/^ {0,3}(#{1,2})(?:[ \t]+(.*?))?[ \t]*$/);
+    const headingMatch = line.match(/^ {0,3}(#{1,2})(?:[ \t]+(.*?))?[ \t]*$/);
     if (!headingMatch) continue;
     const title = (headingMatch[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
     if (sectionStart === -1) { if (headingMatch[1] === "##" && title === "Dev-loop profile") sectionStart = lineStart; }
@@ -137,9 +113,27 @@ function planSettingsContent(realRoot, host) {
   return { path: settingsPath, content: `${JSON.stringify(merged, null, 2)}\n`, action: existed ? "merged" : "created" };
 }
 
-export function commitPlannedWrites(writes, fsOps = defaultFsOps) {
+function writeStaged(targetPath, data, mode, tag, fsOps, stagedFiles) {
+  const tmp = `${targetPath}.dev-loop-tmp-${process.pid}-${tag}`;
+  const fd = fsOps.openSync(tmp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, mode ?? 0o666);
+  stagedFiles.add(tmp);
+  let closed = false;
+  try {
+    fsOps.writeFileSync(fd, data);
+    if (mode !== null) fsOps.fchmodSync(fd, mode);
+    closed = true;
+    fsOps.closeSync(fd);
+  } finally {
+    if (!closed) { try { fsOps.closeSync(fd); } catch { /* ignore */ } }
+  }
+  fsOps.renameSync(tmp, targetPath);
+  stagedFiles.delete(tmp);
+}
+
+function commitPlannedWrites(writes, fsOps = defaultFsOps) {
   for (const w of writes) {
     const st = lstatSync(w.path, { throwIfNoEntry: false });
+    if (st && !st.isFile()) throw new Error(`Expected regular file at ${w.path}`);
     let checkPath = st ? w.path : dirname(w.path);
     while (!existsSync(checkPath)) checkPath = dirname(checkPath);
     accessSync(checkPath, constants.W_OK);
@@ -155,33 +149,26 @@ export function commitPlannedWrites(writes, fsOps = defaultFsOps) {
       const missing = [];
       while (!existsSync(cur)) { missing.unshift(cur); cur = dirname(cur); }
       for (const d of missing) { mkdirSync(d); createdDirs.push(d); }
-      const tmp = `${w.path}.dev-loop-tmp-${process.pid}-${i}`;
-      const fd = fsOps.openSync(tmp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, w.mode ?? 0o666);
-      stagedFiles.add(tmp);
-      try {
-        fsOps.writeFileSync(fd, w.content, "utf8");
-        if (w.mode !== null) fsOps.fchmodSync(fd, w.mode);
-      } finally {
-        try { fsOps.closeSync(fd); } catch { /* ignore close error */ }
-      }
-      fsOps.renameSync(tmp, w.path);
-      stagedFiles.delete(tmp);
-      committed.push(w);
+      writeStaged(w.path, Buffer.from(w.content, "utf8"), w.mode, i, fsOps, stagedFiles);
+      committed.push({ ...w, idx: i });
     }
   } catch (err) {
     for (const tmp of stagedFiles) { try { rmSync(tmp, { force: true }); } catch { /* ignore */ } }
     for (const w of committed.reverse()) {
+      const rbStaged = new Set();
       try {
         if (w.prev === null) rmSync(w.path, { force: true });
-        else { writeFileSync(w.path, w.prev); if (w.mode !== null) chmodSync(w.path, w.mode); }
-      } catch { /* ignore */ }
+        else writeStaged(w.path, w.prev, w.mode, `rb-${w.idx}`, defaultFsOps, rbStaged);
+      } catch {
+        for (const tmp of rbStaged) { try { rmSync(tmp, { force: true }); } catch { /* ignore */ } }
+      }
     }
     for (const d of createdDirs.reverse()) { try { rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } }
     throw err;
   }
 }
 
-export function initProject({ host, dir = process.cwd(), force = false } = {}) {
+export function initProject({ host, dir = process.cwd(), force = false, fsOps } = {}) {
   if (!VALID_HOSTS.has(host)) throw new Error(`Invalid or missing --host "${host ?? ""}". Expected copilot, claude, or gemini.`);
   const resolvedDir = resolve(dir);
   const dirStat = statSync(resolvedDir, { throwIfNoEntry: false });
@@ -197,7 +184,7 @@ export function initProject({ host, dir = process.cwd(), force = false } = {}) {
     ...(settingsPlan ? [{ path: settingsPlan.path, content: settingsPlan.content }] : []),
     ...(!flowExists || force ? [{ path: flowIndexPath, content: flowTemplate }] : []),
     { path: agentsPath, content: agentsPlan.content },
-  ]);
+  ], fsOps);
   return {
     host, dir: realRoot, settingsPath: settingsPlan ? settingsPlan.path : null, flowIndexPath, agentsPath, agentsBytes: agentsPlan.bytes,
     actions: { settings: settingsPlan ? settingsPlan.action : "none", flowIndex: !flowExists ? "created" : force ? "overwritten" : "preserved", agents: agentsPlan.action },
