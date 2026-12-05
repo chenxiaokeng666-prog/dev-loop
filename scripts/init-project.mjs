@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, closeSync, constants, existsSync, fchmodSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -17,6 +17,7 @@ const GEMINI_COMMANDS = [
 ];
 const USAGE = "Usage: dev-loop init --host <copilot|claude|gemini> [--dir <path>] [--force] [-h|--help]";
 const isPlainObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const defaultFsOps = { openSync, writeFileSync, fchmodSync, closeSync, renameSync };
 
 function assertSafeTargetSegments(realRoot, segments) {
   let current = realRoot;
@@ -34,40 +35,53 @@ function assertSafeTargetSegments(realRoot, segments) {
 }
 
 function findDevLoopProfileRange(text) {
-  const lines = text.split("\n");
-  let offset = 0;
-  let inFence = null;
-  let inHtmlComment = false;
-  let sectionStart = -1;
-  for (const line of lines) {
+  let offset = 0, inFence = null, inHtmlComment = false, sectionStart = -1;
+  for (const line of text.split("\n")) {
     const lineStart = offset;
     offset += line.length + 1;
     if (inFence) {
       if (new RegExp(`^ {0,3}${inFence.char}{${inFence.len},}[ \\t]*$`).test(line)) inFence = null;
       continue;
     }
-    if (inHtmlComment) {
-      const closeIdx = line.lastIndexOf("-->");
-      if (closeIdx !== -1 && closeIdx > line.lastIndexOf("<!--")) inHtmlComment = false;
-      continue;
+    if (!inHtmlComment) {
+      const fenceMatch = line.match(/^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/);
+      if (fenceMatch) { const r = fenceMatch[1] ?? fenceMatch[2]; inFence = { char: r[0], len: r.length }; continue; }
     }
-    const fenceMatch = line.match(/^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/);
-    if (fenceMatch) {
-      const run = fenceMatch[1] ?? fenceMatch[2];
-      inFence = { char: run[0], len: run.length };
-      continue;
+    const htmlBlockLine = !inHtmlComment && /^ {0,3}<!--/.test(line);
+    let visible = "";
+    for (let i = 0; i < line.length; ) {
+      if (inHtmlComment) {
+        const closeIdx = line.indexOf("-->", i);
+        if (closeIdx === -1) break;
+        inHtmlComment = false;
+        i = closeIdx + 3;
+      } else if (line[i] === "\\" && i + 1 < line.length) {
+        visible += line.slice(i, i + 2);
+        i += 2;
+      } else if (line.startsWith("<!--", i)) {
+        inHtmlComment = true;
+        i += 4;
+      } else if (line[i] === "`") {
+        let ticks = 0;
+        while (line[i + ticks] === "`") ticks += 1;
+        let j = i + ticks, closed = -1;
+        while (j < line.length) {
+          if (line[j] !== "`") { j += 1; continue; }
+          let run = 0;
+          while (line[j + run] === "`") run += 1;
+          if (run === ticks) { closed = j + run; break; }
+          j += run;
+        }
+        if (closed === -1) { visible += line.slice(i, i + ticks); i += ticks; }
+        else { visible += " "; i = closed; }
+      } else visible += line[i++];
     }
-    if (line.includes("<!--")) {
-      if (line.lastIndexOf("<!--") > line.lastIndexOf("-->")) inHtmlComment = true;
-      if (line.trimStart().startsWith("<!--")) continue;
-    }
-    const headingMatch = line.match(/^(#{1,2})\s+(.*)$/);
+    if (htmlBlockLine) continue;
+    const headingMatch = visible.match(/^ {0,3}(#{1,2})(?:[ \t]+(.*?))?[ \t]*$/);
     if (!headingMatch) continue;
-    if (sectionStart === -1) {
-      if (headingMatch[1] === "##" && headingMatch[2].trim() === "Dev-loop profile") sectionStart = lineStart;
-    } else {
-      return { start: sectionStart, end: lineStart };
-    }
+    const title = (headingMatch[2] ?? "").replace(/(?:^|[ \t]+)#+[ \t]*$/, "").trim();
+    if (sectionStart === -1) { if (headingMatch[1] === "##" && title === "Dev-loop profile") sectionStart = lineStart; }
+    else return { start: sectionStart, end: lineStart };
   }
   return sectionStart === -1 ? null : { start: sectionStart, end: text.length };
 }
@@ -81,20 +95,13 @@ function planAgentsContent(agentsPath, profileTemplate, force) {
     return { content: fullProfile, bytes, action: "created" };
   }
   const range = findDevLoopProfileRange(existing);
-  if (range && !force) {
-    throw new Error("AGENTS.md already contains a '## Dev-loop profile' section; pass --force to replace it.");
-  }
+  if (range && !force) throw new Error("AGENTS.md already contains a '## Dev-loop profile' section; pass --force to replace it.");
   const strippedProfile = `${fullProfile.replace(/<!--[\s\S]*?-->\n?/g, "").replace(/\n{3,}/g, "\n\n").trim()}\n`;
   for (const block of [fullProfile, strippedProfile]) {
     const trimmed = block.trim();
-    let content;
-    if (!range) {
-      content = `${existing.trimEnd()}\n\n${trimmed}\n`;
-    } else {
-      const before = existing.slice(0, range.start).trimEnd();
-      const after = existing.slice(range.end).trimStart();
-      content = `${before ? `${before}\n\n` : ""}${trimmed}${after ? `\n\n${after.trimEnd()}\n` : "\n"}`;
-    }
+    const before = range ? existing.slice(0, range.start).trimEnd() : existing.trimEnd();
+    const after = range ? existing.slice(range.end).trimStart() : "";
+    const content = `${before ? `${before}\n\n` : ""}${trimmed}${after ? `\n\n${after.trimEnd()}\n` : "\n"}`;
     const bytes = Buffer.byteLength(content, "utf8");
     if (bytes <= MAX_AGENTS_BYTES) return { content, bytes, action: range ? "replaced" : "appended" };
   }
@@ -110,11 +117,8 @@ function planSettingsContent(realRoot, host) {
   let existing = {};
   if (existed) {
     let parsed;
-    try {
-      parsed = JSON.parse(readFileSync(settingsPath, "utf8"));
-    } catch (err) {
-      throw new Error(`Invalid JSON in ${relPath}: ${err.message}`);
-    }
+    try { parsed = JSON.parse(readFileSync(settingsPath, "utf8")); }
+    catch (err) { throw new Error(`Invalid JSON in ${relPath}: ${err.message}`); }
     if (!isPlainObject(parsed)) throw new Error(`${relPath} must contain a top-level JSON object.`);
     for (const key of ["enabledPlugins", "extraKnownMarketplaces"]) {
       if (parsed[key] !== undefined && !isPlainObject(parsed[key])) throw new Error(`${relPath}: ${key} must be a JSON object.`);
@@ -133,16 +137,17 @@ function planSettingsContent(realRoot, host) {
   return { path: settingsPath, content: `${JSON.stringify(merged, null, 2)}\n`, action: existed ? "merged" : "created" };
 }
 
-function commitPlannedWrites(writes) {
+export function commitPlannedWrites(writes, fsOps = defaultFsOps) {
   for (const w of writes) {
-    let checkPath = existsSync(w.path) ? w.path : dirname(w.path);
+    const st = lstatSync(w.path, { throwIfNoEntry: false });
+    let checkPath = st ? w.path : dirname(w.path);
     while (!existsSync(checkPath)) checkPath = dirname(checkPath);
     accessSync(checkPath, constants.W_OK);
-    if (existsSync(w.path)) accessSync(dirname(w.path), constants.W_OK);
-    w.prev = existsSync(w.path) ? readFileSync(w.path) : null;
+    if (st) accessSync(dirname(w.path), constants.W_OK);
+    w.prev = st ? readFileSync(w.path) : null;
+    w.mode = st ? st.mode & 0o777 : null;
   }
-  const createdDirs = [];
-  const committed = [];
+  const createdDirs = [], stagedFiles = new Set(), committed = [];
   try {
     for (let i = 0; i < writes.length; i += 1) {
       const w = writes[i];
@@ -151,17 +156,27 @@ function commitPlannedWrites(writes) {
       while (!existsSync(cur)) { missing.unshift(cur); cur = dirname(cur); }
       for (const d of missing) { mkdirSync(d); createdDirs.push(d); }
       const tmp = `${w.path}.dev-loop-tmp-${process.pid}-${i}`;
-      writeFileSync(tmp, w.content, "utf8");
-      renameSync(tmp, w.path);
+      const fd = fsOps.openSync(tmp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, w.mode ?? 0o666);
+      stagedFiles.add(tmp);
+      try {
+        fsOps.writeFileSync(fd, w.content, "utf8");
+        if (w.mode !== null) fsOps.fchmodSync(fd, w.mode);
+      } finally {
+        try { fsOps.closeSync(fd); } catch { /* ignore close error */ }
+      }
+      fsOps.renameSync(tmp, w.path);
+      stagedFiles.delete(tmp);
       committed.push(w);
     }
   } catch (err) {
+    for (const tmp of stagedFiles) { try { rmSync(tmp, { force: true }); } catch { /* ignore */ } }
     for (const w of committed.reverse()) {
-      try { if (w.prev === null) rmSync(w.path, { force: true }); else writeFileSync(w.path, w.prev); } catch { /* best-effort rollback */ }
+      try {
+        if (w.prev === null) rmSync(w.path, { force: true });
+        else { writeFileSync(w.path, w.prev); if (w.mode !== null) chmodSync(w.path, w.mode); }
+      } catch { /* ignore */ }
     }
-    for (const d of createdDirs.reverse()) {
-      try { rmSync(d, { recursive: true, force: true }); } catch { /* best-effort rollback */ }
-    }
+    for (const d of createdDirs.reverse()) { try { rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } }
     throw err;
   }
 }
@@ -178,12 +193,11 @@ export function initProject({ host, dir = process.cwd(), force = false } = {}) {
   const flowTemplate = `${readFileSync(FLOW_INDEX_ASSET, "utf8").replace(/\r\n/g, "\n").trimEnd()}\n`;
   const agentsPlan = planAgentsContent(agentsPath, readFileSync(PROJECT_PROFILE_ASSET, "utf8"), Boolean(force));
   const flowExists = existsSync(flowIndexPath);
-  const writes = [
+  commitPlannedWrites([
     ...(settingsPlan ? [{ path: settingsPlan.path, content: settingsPlan.content }] : []),
     ...(!flowExists || force ? [{ path: flowIndexPath, content: flowTemplate }] : []),
     { path: agentsPath, content: agentsPlan.content },
-  ];
-  commitPlannedWrites(writes);
+  ]);
   return {
     host, dir: realRoot, settingsPath: settingsPlan ? settingsPlan.path : null, flowIndexPath, agentsPath, agentsBytes: agentsPlan.bytes,
     actions: { settings: settingsPlan ? settingsPlan.action : "none", flowIndex: !flowExists ? "created" : force ? "overwritten" : "preserved", agents: agentsPlan.action },
@@ -194,14 +208,8 @@ export function initProject({ host, dir = process.cwd(), force = false } = {}) {
 export function parseInitArgs(argv, cwd = process.cwd()) {
   const args = argv[0] === "init" ? argv.slice(1) : [...argv];
   const { values, positionals } = parseArgs({
-    args,
-    allowPositionals: false,
-    options: {
-      host: { type: "string" },
-      dir: { type: "string" },
-      force: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-    },
+    args, allowPositionals: false,
+    options: { host: { type: "string" }, dir: { type: "string" }, force: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false } },
   });
   if (positionals.length > 0) throw new Error(`Unexpected positional argument: ${positionals[0]}`);
   return { host: values.host ?? null, dir: values.dir ? resolve(cwd, values.dir) : cwd, force: values.force, help: values.help };
@@ -210,10 +218,7 @@ export function parseInitArgs(argv, cwd = process.cwd()) {
 export function runInitCli(argv, { cwd = process.cwd(), stdout = (s) => console.log(s), stderr = (s) => console.error(s) } = {}) {
   try {
     const parsed = parseInitArgs(argv, cwd);
-    if (parsed.help) {
-      stdout(USAGE);
-      return 0;
-    }
+    if (parsed.help) return (stdout(USAGE), 0);
     const res = initProject(parsed);
     if (res.settingsPath) stdout(`settings (${res.actions.settings}): ${res.settingsPath}`);
     stdout(`flow index (${res.actions.flowIndex}): ${res.flowIndexPath}`);
@@ -231,11 +236,8 @@ export function runInitCli(argv, { cwd = process.cwd(), stdout = (s) => console.
 
 export function isDirectCliExecution(metaUrl, argv1 = process.argv[1]) {
   if (!argv1) return false;
-  try {
-    return realpathSync(resolve(argv1)) === realpathSync(fileURLToPath(metaUrl));
-  } catch {
-    return resolve(argv1) === fileURLToPath(metaUrl);
-  }
+  try { return realpathSync(resolve(argv1)) === realpathSync(fileURLToPath(metaUrl)); }
+  catch { return resolve(argv1) === fileURLToPath(metaUrl); }
 }
 
 if (isDirectCliExecution(import.meta.url)) process.exitCode = runInitCli(process.argv.slice(2));

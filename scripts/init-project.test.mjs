@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
   cpSync,
   existsSync,
+  fchmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -18,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import { checkRepo } from "./check.mjs";
 import { runDevLoopCli } from "./dev-loop-cli.mjs";
-import { initProject, runInitCli } from "./init-project.mjs";
+import { commitPlannedWrites, initProject, runInitCli } from "./init-project.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FLOW_INDEX_TEMPLATE = readFileSync(
@@ -262,7 +269,116 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     );
     assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
     assert.match(readFileSync(join(dir, "AGENTS.md"), "utf8"), /## Local notes\n\nKeep me\./);
+
+    // Inline code containing `<!--` and ATX heading indentation / closing hashes
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      [
+        "# Project",
+        "",
+        "  ## Dev-loop profile ##",
+        "",
+        "Use `<!--` and `` `<!-- `` to start comments.",
+        "",
+        "  ## Local notes ##",
+        "",
+        "Keep indented trailing section.",
+        "",
+      ].join("\n"),
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 1);
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
+    const updatedAgents = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.doesNotMatch(updatedAgents, /start comments/);
+    assert.match(updatedAgents, /## Local notes ##\n\nKeep indented trailing section\./);
   });
+
+  if (process.platform !== "win32") {
+    withTempDir("dev-loop-init-perms-and-staging-", (outer) => {
+      const dir = join(outer, "repo");
+      const outside = join(outer, "outside.txt");
+      mkdirSync(join(dir, ".claude"), { recursive: true });
+      writeFileSync(outside, "PRIVATE OUTSIDE FILE\n");
+
+      // Pre-existing symlink at staging path must be rejected without truncating outside target or deleting the symlink
+      const stagingLink = join(dir, `.claude/settings.json.dev-loop-tmp-${process.pid}-0`);
+      symlinkSync(outside, stagingLink);
+      assert.equal(captureCli(["init", "--host", "claude", "--dir", dir]).code, 1);
+      assert.equal(readFileSync(outside, "utf8"), "PRIVATE OUTSIDE FILE\n");
+      assert.equal(lstatSync(stagingLink).isSymbolicLink(), true);
+      assert.equal(existsSync(join(dir, ".claude/settings.json")), false);
+      rmSync(stagingLink);
+
+      // Existing 0600 permissions on settings.json and AGENTS.md must be preserved
+      const settingsPath = join(dir, ".claude/settings.json");
+      const agentsPath = join(dir, "AGENTS.md");
+      writeFileSync(settingsPath, '{"privateToken":"secret"}\n', { mode: 0o600 });
+      chmodSync(settingsPath, 0o600);
+      writeFileSync(agentsPath, "# Repo\n\n## Dev-loop profile\nOld.\n", { mode: 0o600 });
+      chmodSync(agentsPath, 0o600);
+      assert.equal(captureCli(["init", "--host", "claude", "--dir", dir, "--force"]).code, 0);
+      assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
+      assert.equal(statSync(agentsPath).mode & 0o777, 0o600);
+
+      // Failed staging write / rename cleans up owned staging files and rolls back committed files + permissions
+      const savedSettings = readFileSync(settingsPath, "utf8");
+      assert.throws(
+        () =>
+          commitPlannedWrites(
+            [{ path: settingsPath, content: '{"updated":true}\n' }],
+            {
+              openSync,
+              fchmodSync,
+              closeSync,
+              writeFileSync,
+              renameSync() {
+                throw Object.assign(new Error("EXDEV"), { code: "EXDEV" });
+              },
+            },
+          ),
+        /EXDEV/,
+      );
+      assert.equal(
+        readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-tmp-")),
+        false,
+      );
+
+      let renameCount = 0;
+      assert.throws(
+        () =>
+          commitPlannedWrites(
+            [
+              { path: settingsPath, content: '{"updated":true}\n' },
+              { path: agentsPath, content: "# Updated\n" },
+            ],
+            {
+              openSync,
+              fchmodSync,
+              closeSync,
+              writeFileSync(fd, data, enc) {
+                writeFileSync(fd, data.slice(0, 4), enc);
+                if (String(data).includes("# Updated")) {
+                  throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+                }
+                writeFileSync(fd, data.slice(4), enc);
+              },
+              renameSync(from, to) {
+                renameCount += 1;
+                renameSync(from, to);
+              },
+            },
+          ),
+        /ENOSPC/,
+      );
+      assert.equal(renameCount, 1);
+      assert.equal(
+        readdirSync(dir).some((f) => f.includes(".dev-loop-tmp-")),
+        false,
+      );
+      assert.equal(readFileSync(settingsPath, "utf8"), savedSettings);
+      assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
+    });
+  }
 
   if (process.platform !== "win32") {
     withTempDir("dev-loop-init-readonly-", (dir) => {
