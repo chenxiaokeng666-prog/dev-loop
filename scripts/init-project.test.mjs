@@ -340,6 +340,28 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     assert.doesNotMatch(blockParsed, /Still inside profile\./);
     assert.doesNotMatch(blockParsed, /Not a heading/);
     assert.match(blockParsed, /## Keep trailing\nKeep me\./);
+
+    // List-contained and blockquote-contained fenced examples and headings must NOT be treated as top-level profiles
+    const containerExamples = [
+      "# Project",
+      "",
+      "- ```markdown",
+      "  ## Dev-loop profile",
+      "  ```",
+      "- Example item",
+      "  ## Dev-loop profile",
+      "> ```markdown",
+      "> ## Dev-loop profile",
+      "> ```",
+      "",
+    ].join("\n");
+    writeFileSync(join(dir, "AGENTS.md"), containerExamples);
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 0);
+    const appendedAfterContainers = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.ok(appendedAfterContainers.startsWith(containerExamples.trimEnd()));
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
+    const forcedAfterContainers = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.ok(forcedAfterContainers.startsWith(containerExamples.trimEnd()));
   });
 
   if (process.platform !== "win32") {
@@ -351,9 +373,9 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
       writeFileSync(outside, "PRIVATE OUTSIDE FILE\n");
 
       // Pre-existing symlink at staging path must be rejected without truncating outside target or deleting the symlink
-      const stagingLink = join(dir, `.claude/settings.json.dev-loop-tmp-${process.pid}-0`);
+      const stagingLink = join(dir, `.claude/settings.json.dev-loop-tmp-${process.pid}-collision`);
       symlinkSync(outside, stagingLink);
-      assert.equal(captureCli(["init", "--host", "claude", "--dir", dir]).code, 1);
+      assert.throws(() => initProject({ host: "claude", dir, fsOps: { nonce: () => "collision" } }), /EEXIST/);
       assert.equal(readFileSync(outside, "utf8"), "PRIVATE OUTSIDE FILE\n");
       assert.equal(lstatSync(stagingLink).isSymbolicLink(), true);
       assert.equal(existsSync(join(dir, ".claude/settings.json")), false);
@@ -371,7 +393,6 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
       assert.equal(statSync(agentsPath).mode & 0o777, 0o600);
 
       // Failed closeSync aborts before renameSync and cleans up staging file
-      const savedSettings = readFileSync(settingsPath, "utf8");
       const savedAgents = readFileSync(agentsPath, "utf8");
       let renameCalledOnCloseErr = false;
       assert.throws(
@@ -381,9 +402,6 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
             dir,
             force: true,
             fsOps: {
-              openSync,
-              fchmodSync,
-              writeFileSync,
               closeSync(fd) {
                 closeSync(fd);
                 throw Object.assign(new Error("EIO on close"), { code: "EIO" });
@@ -397,15 +415,15 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
       );
       assert.equal(renameCalledOnCloseErr, false);
       assert.equal(
-        readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-tmp-")),
+        readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-")),
         false,
       );
 
-      // Failed staging write on later file cleans up owned staging files and atomically rolls back committed files + 0600 mode
+      // Persistent ENOSPC during later staging write leaves earlier destinations untouched and cleans up all temp/backup files
       writeFileSync(settingsPath, '{"custom":1}\n', { mode: 0o600 });
       chmodSync(settingsPath, 0o600);
       const beforeRollbackSettings = readFileSync(settingsPath, "utf8");
-      let renameCount = 0;
+      let enospcTriggered = false;
       assert.throws(
         () =>
           initProject({
@@ -413,33 +431,81 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
             dir,
             force: true,
             fsOps: {
-              openSync,
-              fchmodSync,
-              closeSync,
               writeFileSync(fd, data) {
+                if (enospcTriggered) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
                 const buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
                 writeFileSync(fd, buf.subarray(0, 4));
                 if (buf.toString("utf8").includes("## Dev-loop profile")) {
+                  enospcTriggered = true;
                   throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
                 }
                 writeFileSync(fd, buf.subarray(4));
-              },
-              renameSync(from, to) {
-                renameCount += 1;
-                renameSync(from, to);
               },
             },
           }),
         /ENOSPC/,
       );
-      assert.ok(renameCount >= 1);
-      assert.equal(
-        readdirSync(dir).some((f) => f.includes(".dev-loop-tmp-")),
-        false,
-      );
+      assert.equal(readdirSync(dir).some((f) => f.includes(".dev-loop-")), false);
+      assert.equal(readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-")), false);
       assert.equal(readFileSync(settingsPath, "utf8"), beforeRollbackSettings);
       assert.equal(readFileSync(agentsPath, "utf8"), savedAgents);
       assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
+
+      // Failure during later renameSync restores earlier committed file from backup without calling writeFileSync
+      let writesFinished = false;
+      let writeDuringRollback = false;
+      let commitRenames = 0;
+      assert.throws(
+        () =>
+          initProject({
+            host: "claude",
+            dir,
+            force: true,
+            fsOps: {
+              writeFileSync(fd, data) {
+                if (writesFinished) {
+                  writeDuringRollback = true;
+                  throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+                }
+                writeFileSync(fd, data);
+              },
+              renameSync(from, to) {
+                writesFinished = true;
+                commitRenames += 1;
+                if (to.endsWith("/AGENTS.md")) throw Object.assign(new Error("EXDEV on agents rename"), { code: "EXDEV" });
+                renameSync(from, to);
+              },
+            },
+          }),
+        /EXDEV on agents rename/,
+      );
+      assert.equal(writeDuringRollback, false);
+      assert.ok(commitRenames >= 2);
+      assert.equal(readFileSync(settingsPath, "utf8"), beforeRollbackSettings);
+      assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
+      assert.equal(readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-")), false);
+
+      // If backup restoration itself fails, the rollback failure is surfaced instead of hidden
+      assert.throws(
+        () =>
+          initProject({
+            host: "claude",
+            dir,
+            force: true,
+            fsOps: {
+              renameSync(from, to) {
+                if (to.endsWith("/AGENTS.md")) throw new Error("agents rename boom");
+                if (from.includes(".dev-loop-bak-")) throw new Error("restore boom");
+                renameSync(from, to);
+              },
+            },
+          }),
+        /agents rename boom[\s\S]*rollback failed[\s\S]*restore boom/,
+      );
+      // Clean up the intentionally stranded backup from the simulated double fault
+      for (const f of readdirSync(join(dir, ".claude"))) {
+        if (f.includes(".dev-loop-bak-")) renameSync(join(dir, ".claude", f), settingsPath);
+      }
     });
   }
 
