@@ -1,0 +1,43 @@
+# Charmbracelet VHS recording script for dev-loop
+# Render locally from the repository root with: vhs docs/assets/demo.tape
+Output docs/assets/demo.gif
+
+Require node
+Require npx
+Require git
+
+Set Shell "bash"
+Set FontSize 16
+Set Width 1100
+Set Height 640
+Set Padding 20
+Set TypingSpeed 40ms
+Set Theme "GitHub Dark"
+
+Hide
+Type "DEMO_DIR=$(mktemp -d) && cd \"$DEMO_DIR\" && git init -q && clear"
+Enter
+Sleep 500ms
+Show
+
+Type "# 1. Initialize any repository for dev-loop (zero npm dependencies)"
+Enter
+Sleep 400ms
+Type "npx github:divydvd/dev-loop init --host copilot"
+Enter
+Sleep 4s
+
+Type "ls -la .github/copilot/settings.json docs/flows/INDEX.md AGENTS.md"
+Enter
+Sleep 2s
+
+Type "# 2. Measure 14-day PR survival and runtime bottlenecks"
+Enter
+Sleep 400ms
+Type "npx github:divydvd/dev-loop metrics --help"
+Enter
+Sleep 3s
+
+Hide
+Type "rm -rf \"$DEMO_DIR\""
+Enter

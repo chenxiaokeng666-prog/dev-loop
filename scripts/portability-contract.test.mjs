@@ -1966,6 +1966,44 @@ test("T-OSS-M3-2: every relative Markdown link in README.md, docs/reference/appl
   assert.ok(startupBytes <= 15_000, `AGENTS.md + core.mdc (${startupBytes} B) must stay <= 15,000 B`);
 });
 
+test("T-OSS-M3-3: launch kit (demo.tape and show-hn.md) has verified repo facts, zero local machine paths, and 0.5.28 manifest/changelog parity", () => {
+  const tapePath = join(REPO_ROOT, "docs/assets/demo.tape");
+  const showHnPath = join(REPO_ROOT, "docs/launch/show-hn.md");
+  assert.ok(existsSync(tapePath), "missing docs/assets/demo.tape");
+  assert.ok(existsSync(showHnPath), "missing docs/launch/show-hn.md");
+
+  const tape = readFileSync(tapePath, "utf8");
+  assert.match(tape, /^Output\s+/m);
+  assert.match(tape, /npx github:divydvd\/dev-loop init --host copilot/);
+  assert.match(tape, /npx github:divydvd\/dev-loop metrics/);
+
+  const showHn = readFileSync(showHnPath, "utf8");
+  assert.match(showHn, /Show HN:/);
+  assert.match(showHn, /gh repo edit divydvd\/dev-loop/);
+  assert.match(showHn, /--add-topic/);
+  for (const fact of ["44", "7,798", "15,000", "1.0.106-8", "2.1.299", "0.32.1", "14", "90.0%", "skeptic-judge"]) {
+    assert.ok(showHn.includes(fact), `docs/launch/show-hn.md missing verified fact: ${fact}`);
+  }
+
+  const localPathPattern = new RegExp(["/(?:Users|home|Volumes)/", "C:\\\\Users\\\\"].join("|"));
+  for (const relPath of ["README.md", "docs/reference/application-checks.md", "docs/assets/demo.tape", "docs/launch/show-hn.md"]) {
+    const content = readFileSync(join(REPO_ROOT, relPath), "utf8");
+    assert.doesNotMatch(content, localPathPattern, `${relPath} must not contain local machine paths`);
+  }
+
+  const pluginJson = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
+  const pkgJson = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
+  assert.equal(pluginJson.version, "0.5.28");
+  assert.equal(pkgJson.version, "0.5.28");
+
+  const changelog = readFileSync(join(REPO_ROOT, "CHANGELOG.md"), "utf8");
+  assert.match(changelog, /^## 0\.5\.28 \(2026-12-05\)$/m);
+  assert.match(changelog, /^## 0\.5\.27 \(2026-12-05\)$/m);
+  assert.match(changelog, /^## 0\.5\.26 \(2026-12-05\)$/m);
+  assert.deepEqual(checkMod.checkRepo(REPO_ROOT), []);
+});
+
+
 
 
 
