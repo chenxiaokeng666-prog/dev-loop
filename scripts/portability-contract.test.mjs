@@ -1648,3 +1648,132 @@ test("host capability matrix and copilot/claude/gemini guides synchronize happy-
     assert.match(doc, /ready/i, `${name} must preserve readiness when the local happy-flow video exists`);
   }
 });
+
+test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity across all host and marketplace manifests", () => {
+  // 1. Minimal fixtures omitting license still pass, while child-only license without plugin.json license faults
+  withFixtureRepo((dir) => {
+    assert.deepEqual(checkMod.checkRepo(dir), []);
+
+    mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
+    writeFileSync(
+      join(dir, ".claude-plugin/plugin.json"),
+      JSON.stringify({ name: "dev-loop", version: "0.5.13", license: "MIT" }),
+    );
+    const childOnlyFaults = checkMod.checkRepo(dir);
+    assert.ok(
+      childOnlyFaults.some((f) => f.includes(".claude-plugin/plugin.json") && f.includes("license")),
+      `expected fault when child manifest sets license without plugin.json license, got: ${childOnlyFaults.join("; ")}`,
+    );
+  });
+
+  // 2. Blank or non-string plugin.json license faults
+  for (const badLicense of ["", "   ", 123, null]) {
+    withFixtureRepo((dir) => {
+      writeFileSync(
+        join(dir, "plugin.json"),
+        JSON.stringify({
+          $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+          name: "dev-loop",
+          version: "0.5.13",
+          license: badLicense,
+        }),
+      );
+      const faults = checkMod.checkRepo(dir);
+      assert.ok(
+        faults.some((f) => f.includes("plugin.json") && f.includes("license")),
+        `expected plugin.json license fault for ${JSON.stringify(badLicense)}, got: ${faults.join("; ")}`,
+      );
+    });
+  }
+
+  // 3. When plugin.json sets "MIT", all present host and marketplace manifests must match "MIT"
+  withFixtureRepo((dir) => {
+    mkdirSync(join(dir, ".claude-plugin"), { recursive: true });
+    mkdirSync(join(dir, ".codex-plugin"), { recursive: true });
+    writeFileSync(join(dir, "dev-loop-context.md"), CORE_BODY);
+
+    const writeAligned = () => {
+      writeFileSync(
+        join(dir, "plugin.json"),
+        JSON.stringify({
+          $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+          name: "dev-loop",
+          version: "0.5.13",
+          license: "MIT",
+        }),
+      );
+      writeFileSync(
+        join(dir, ".github/plugin/marketplace.json"),
+        JSON.stringify({
+          name: "dev-loop",
+          metadata: { version: "0.5.13" },
+          plugins: [{ name: "dev-loop", version: "0.5.13", license: "MIT" }],
+        }),
+      );
+      writeFileSync(
+        join(dir, ".claude-plugin/plugin.json"),
+        JSON.stringify({ name: "dev-loop", version: "0.5.13", license: "MIT" }),
+      );
+      writeFileSync(
+        join(dir, ".claude-plugin/marketplace.json"),
+        JSON.stringify({
+          name: "dev-loop",
+          metadata: { version: "0.5.13" },
+          plugins: [{ name: "dev-loop", version: "0.5.13", license: "MIT" }],
+        }),
+      );
+      writeFileSync(
+        join(dir, ".codex-plugin/plugin.json"),
+        JSON.stringify({ name: "dev-loop", version: "0.5.13", license: "MIT" }),
+      );
+      writeFileSync(
+        join(dir, "gemini-extension.json"),
+        JSON.stringify({ name: "dev-loop", version: "0.5.13", contextFileName: "dev-loop-context.md", license: "MIT" }),
+      );
+    };
+
+    writeAligned();
+    assert.deepEqual(checkMod.checkRepo(dir), []);
+
+    for (const [relPath, driftedContent] of [
+      [
+        ".github/plugin/marketplace.json",
+        { name: "dev-loop", metadata: { version: "0.5.13" }, plugins: [{ name: "dev-loop", version: "0.5.13" }] },
+      ],
+      [".claude-plugin/plugin.json", { name: "dev-loop", version: "0.5.13", license: "Apache-2.0" }],
+      [
+        ".claude-plugin/marketplace.json",
+        { name: "dev-loop", metadata: { version: "0.5.13" }, plugins: [{ name: "dev-loop", version: "0.5.13", license: "BSD-3-Clause" }] },
+      ],
+      [".codex-plugin/plugin.json", { name: "dev-loop", version: "0.5.13" }],
+      ["gemini-extension.json", { name: "dev-loop", version: "0.5.13", contextFileName: "dev-loop-context.md" }],
+    ]) {
+      writeAligned();
+      writeFileSync(join(dir, relPath), JSON.stringify(driftedContent));
+      const faults = checkMod.checkRepo(dir);
+      assert.ok(
+        faults.some((f) => f.includes(relPath) && f.includes("license")),
+        `expected license drift fault on ${relPath}, got: ${faults.join("; ")}`,
+      );
+    }
+  });
+
+  // 4. Real repository manifests all declare "MIT" at >= 0.5.26 and CHANGELOG.md documents 0.5.26
+  const rootPlugin = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
+  const ghMarket = JSON.parse(readFileSync(join(REPO_ROOT, ".github/plugin/marketplace.json"), "utf8"));
+  const claudePlugin = JSON.parse(readFileSync(join(REPO_ROOT, ".claude-plugin/plugin.json"), "utf8"));
+  const claudeMarket = JSON.parse(readFileSync(join(REPO_ROOT, ".claude-plugin/marketplace.json"), "utf8"));
+  const geminiExt = JSON.parse(readFileSync(join(REPO_ROOT, "gemini-extension.json"), "utf8"));
+
+  assert.equal(rootPlugin.license, "MIT");
+  assert.equal(ghMarket.plugins[0]?.license, "MIT");
+  assert.equal(claudePlugin.license, "MIT");
+  assert.equal(claudeMarket.plugins[0]?.license, "MIT");
+  assert.equal(geminiExt.license, "MIT");
+  assert.equal(ghMarket.license, undefined, "top-level .github/plugin/marketplace.json should keep license inside plugins[0]");
+  assert.equal(claudeMarket.license, undefined, "top-level .claude-plugin/marketplace.json must not set license (claude --strict)");
+
+  const changelog = readFileSync(join(REPO_ROOT, "CHANGELOG.md"), "utf8");
+  assert.match(changelog, /^## 0\.5\.26\b/m);
+});
+
