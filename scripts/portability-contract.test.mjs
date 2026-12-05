@@ -1940,6 +1940,9 @@ test("T-OSS-M3-1: concise conversion README.md (< 180 lines) covers badges, Merm
   assert.match(readme, /npx github:divydvd\/dev-loop init --host copilot/);
   assert.match(readme, /npx github:divydvd\/dev-loop init --host claude/);
   assert.match(readme, /npx github:divydvd\/dev-loop init --host gemini/);
+  assert.match(readme, /trust/i);
+  assert.match(readme, /copilot instruction list/);
+  assert.match(readme, /copilot skill list/);
   assert.match(readme, /npx github:divydvd\/dev-loop metrics --repo <owner\/repo> --days 7/);
   assert.match(readme, /\| Work-ledger source \| `tools\/work-ledger\/` \|/);
   assert.match(readme, /optional,\s*advanced\s+owner-only/i);

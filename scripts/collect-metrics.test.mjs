@@ -1890,6 +1890,7 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
       JSON.stringify([
         { number: 11, title: "Old PR", mergedAt: "2026-11-20T00:00:00Z", createdAt: "2026-11-19T23:00:00Z", body: "", files: [], commits: [] },
         { number: 12, title: "Recent PR", mergedAt: "2026-12-03T12:00:00Z", createdAt: "2026-12-03T11:00:00Z", body: "", files: [], commits: [] },
+        { number: 13, title: "After-window PR", mergedAt: "2026-12-06T00:00:00Z", createdAt: "2026-12-05T23:00:00Z", body: "", files: [], commits: [] },
       ]),
     );
     const fixedNowMs = Date.parse("2026-12-05T00:00:00Z");
@@ -1903,6 +1904,7 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
     );
     const rollingReport = JSON.parse(rollingOut.join("\n"));
     assert.equal(rollingReport.window.from, "2026-11-28T00:00:00.000Z");
+    assert.equal(rollingReport.window.to, "2026-12-05T00:00:00.000Z");
     assert.equal(rollingReport.mergedPrCount, 1);
 
     const toAnchoredOut = [];

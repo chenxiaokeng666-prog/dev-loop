@@ -683,6 +683,7 @@ export function runMetricsCli(argv = process.argv.slice(2), { cwd = process.cwd(
     const maturityDays = v["maturity-days"] === "" ? Number.NaN : Number(v["maturity-days"]);
     if (!Number.isFinite(maturityDays) || maturityDays < 0) throw new Error(`Invalid --maturity-days "${v["maturity-days"]}". Expected a number >= 0.`);
     let fromIso = v.from || null;
+    let toIso = v.to || null;
     if (v.to !== undefined && (v.to === "" || !Number.isFinite(Date.parse(v.to)))) {
       throw new Error(`Invalid --to "${v.to}". Expected an ISO-8601 timestamp.`);
     }
@@ -693,10 +694,11 @@ export function runMetricsCli(argv = process.argv.slice(2), { cwd = process.cwd(
       const anchorMs = v.to !== undefined ? Date.parse(v.to) : nowMs;
       if (!Number.isFinite(anchorMs)) throw new Error(`Invalid nowMs "${nowMs}". Expected a finite epoch timestamp.`);
       fromIso = new Date(anchorMs - days * DAY_MS).toISOString();
+      if (v.to === undefined) toIso = new Date(anchorMs).toISOString();
     }
     const cutoffMs = fromIso ? Date.parse(fromIso) - maturityDays * DAY_MS * 2 : -Infinity;
     const prs = v["prs-file"] ? JSON.parse(readFileSync(resolve(cwd, v["prs-file"]), "utf8")) : v.repo ? fetchMergedPrs(v.repo, { cutoffMs }) : [];
-    const report = collectMetrics({ repo: v.repo, prs, prsTruncated: Boolean(prs.truncated), from: fromIso, to: v.to || null, maturityDays, checkoutDir: v.checkout ? resolve(cwd, v.checkout) : null, ledgerDir: v["ledger-dir"] ? resolve(cwd, v["ledger-dir"]) : null, sessionsDir: v["sessions-dir"] ? resolve(cwd, v["sessions-dir"]) : null, targetRef: v["target-ref"] || "HEAD", nowMs });
+    const report = collectMetrics({ repo: v.repo, prs, prsTruncated: Boolean(prs.truncated), from: fromIso, to: toIso, maturityDays, checkoutDir: v.checkout ? resolve(cwd, v.checkout) : null, ledgerDir: v["ledger-dir"] ? resolve(cwd, v["ledger-dir"]) : null, sessionsDir: v["sessions-dir"] ? resolve(cwd, v["sessions-dir"]) : null, targetRef: v["target-ref"] || "HEAD", nowMs });
     stdout(v.format === "json" ? JSON.stringify(report, null, 2) : formatMarkdownReport(report));
     return 0;
   } catch (err) {
