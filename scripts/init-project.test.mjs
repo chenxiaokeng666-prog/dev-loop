@@ -249,10 +249,47 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     assert.equal(existsSync(join(dir, "AGENTS.md")), false);
   });
 
+  withTempDir("dev-loop-init-inline-fence-", (dir) => {
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      "# Project\n\n```inline code``` note before profile.\n\n## Dev-loop profile\n\nCustom profile.\n\n## Local notes\n\nKeep me.\n",
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 1);
+
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      "# Project\n\n## Dev-loop profile\n\n```inline code``` inside profile.\n\n## Local notes\n\nKeep me.\n",
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
+    assert.match(readFileSync(join(dir, "AGENTS.md"), "utf8"), /## Local notes\n\nKeep me\./);
+  });
+
+  if (process.platform !== "win32") {
+    withTempDir("dev-loop-init-readonly-", (dir) => {
+      const agentsPath = join(dir, "AGENTS.md");
+      writeFileSync(agentsPath, "# Project\n");
+      chmodSync(agentsPath, 0o444);
+      try {
+        assert.equal(captureCli(["init", "--host", "copilot", "--dir", dir]).code, 1);
+        assert.equal(existsSync(join(dir, ".github/copilot/settings.json")), false);
+        assert.equal(existsSync(join(dir, "docs/flows/INDEX.md")), false);
+        assert.equal(readFileSync(agentsPath, "utf8"), "# Project\n");
+      } finally {
+        chmodSync(agentsPath, 0o644);
+      }
+    });
+  }
+
   withTempDir("dev-loop-init-symlink-", (outer) => {
     const targetDir = join(outer, "repo");
+    const symlinkedDir = join(outer, "repo-link");
     const outsideFile = join(outer, "outside-agents.md");
     mkdirSync(targetDir);
+    symlinkSync(targetDir, symlinkedDir);
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", symlinkedDir]).code, 0);
+    rmSync(join(targetDir, "AGENTS.md"));
+    rmSync(join(targetDir, "docs"), { recursive: true, force: true });
+
     writeFileSync(outsideFile, "DO NOT TOUCH\n");
     symlinkSync(outsideFile, join(targetDir, "AGENTS.md"));
 
@@ -268,7 +305,7 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
 function sanitizedEnv(extra = {}) {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (k === "NODE_TEST_CONTEXT" || k === "NODE_OPTIONS" || k.startsWith("GIT_")) continue;
+    if (k === "NODE_TEST_CONTEXT" || k === "NODE_OPTIONS" || k.startsWith("GIT_") || /^npm_config_/i.test(k)) continue;
     env[k] = v;
   }
   return { ...env, ...extra };
@@ -307,11 +344,11 @@ test("dev-loop-cli routes init, metrics, --help, --version, and rejects unknown 
           "--repo",
           "org/app",
           "--prs-file",
-          prsPath,
+          "prs.json",
           "--ledger-dir",
-          join(dir, "no-ledger"),
+          "no-ledger",
           "--sessions-dir",
-          join(dir, "no-sessions"),
+          "no-sessions",
           "--format",
           "json",
         ],
@@ -336,6 +373,12 @@ test("symlinked .bin shims and real npx --yes file:<checkout> execute init and m
     symlinkSync(join(REPO_ROOT, "scripts/dev-loop-cli.mjs"), devLoopShim);
     symlinkSync(join(REPO_ROOT, "scripts/init-project.mjs"), initShim);
     symlinkSync(join(REPO_ROOT, "scripts/collect-metrics.mjs"), metricsShim);
+
+    const routerShimOut = spawnSync(devLoopShim, ["--version"], {
+      encoding: "utf8",
+      env: sanitizedEnv(),
+    });
+    assert.equal(routerShimOut.status, 0, routerShimOut.stderr);
 
     const shimRepo = join(dir, "shim-repo");
     mkdirSync(shimRepo);
@@ -380,7 +423,7 @@ test("symlinked .bin shims and real npx --yes file:<checkout> execute init and m
       {
         cwd: npxTarget,
         encoding: "utf8",
-        env: sanitizedEnv({ npm_config_cache: npxCache }),
+        env: sanitizedEnv({ npm_config_cache: npxCache, NPM_CONFIG_CACHE: npxCache }),
       },
     );
     assert.equal(npxInit.status, 0, npxInit.stderr);
@@ -408,7 +451,7 @@ test("symlinked .bin shims and real npx --yes file:<checkout> execute init and m
       {
         cwd: npxTarget,
         encoding: "utf8",
-        env: sanitizedEnv({ npm_config_cache: npxCache }),
+        env: sanitizedEnv({ npm_config_cache: npxCache, NPM_CONFIG_CACHE: npxCache }),
       },
     );
     assert.equal(npxMetrics.status, 0, npxMetrics.stderr);
@@ -459,7 +502,13 @@ test("checkRepo validates root package.json parity, zero dependencies, MIT licen
     expectFault({ type: "commonjs" }, /package\.json:.*type/);
     expectFault({ dependencies: { chalk: "^5.0.0" } }, /package\.json:.*dependencies/);
     expectFault({ devDependencies: { vitest: "^1.0.0" } }, /package\.json:.*devDependencies/);
-    expectFault({ bin: { "dev-loop": "../escape.mjs" } }, /package\.json:.*bin/);
+    expectFault({ bundleDependencies: ["chalk"] }, /package\.json:.*bundleDependencies/);
+    expectFault({ scripts: { postinstall: "node evil.js" } }, /package\.json:.*install/);
+    expectFault({ bin: { ...basePkg.bin, "dev-loop": "../escape.mjs" } }, /package\.json:.*bin/);
+    expectFault(
+      { bin: { ...basePkg.bin, "dev-loop": join(repoCopy, "scripts/dev-loop-cli.mjs") } },
+      /package\.json:.*bin/,
+    );
 
     writeFileSync(pkgPath, `${JSON.stringify(basePkg, null, 2)}\n`);
     if (process.platform !== "win32") {

@@ -39,5 +39,7 @@ test("README.md and tools/work-ledger/README.md label work-ledger as an optional
   assert.match(toolReadme, /optional,\s*advanced\s+owner-only/i);
   assert.match(toolReadme, /@github\/copilot-sdk\/extension/);
   assert.match(toolReadme, /external community plugin users do not install/i);
+  assert.match(toolReadme, /Copilot CLI,\s*Claude Code,\s*and\s*Gemini CLI/i);
+  assert.match(toolReadme, /--fresh-install/);
 });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -15,14 +15,7 @@ const GEMINI_COMMANDS = [
   "gemini extensions enable superpowers",
   "gemini extensions enable dev-loop",
 ];
-const USAGE = [
-  "Usage: dev-loop init --host <copilot|claude|gemini> [--dir <path>] [--force]",
-  "  --host <copilot|claude|gemini>  Target coding CLI host (required)",
-  "  --dir <path>                    Target project directory (default: current directory)",
-  "  --force                         Replace existing '## Dev-loop profile' and docs/flows/INDEX.md",
-  "  -h, --help                      Show this help message",
-].join("\n");
-
+const USAGE = "Usage: dev-loop init --host <copilot|claude|gemini> [--dir <path>] [--force] [-h|--help]";
 const isPlainObject = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
 function assertSafeTargetSegments(realRoot, segments) {
@@ -35,7 +28,7 @@ function assertSafeTargetSegments(realRoot, segments) {
     if (stat.isSymbolicLink()) throw new Error(`Refusing to traverse symlink inside target directory: ${rel}`);
     const isLeaf = i === segments.length - 1;
     if (!isLeaf && !stat.isDirectory()) throw new Error(`Expected directory at ${rel}`);
-    if (isLeaf && stat.isDirectory()) throw new Error(`Expected file at ${rel}, found directory`);
+    if (isLeaf && !stat.isFile()) throw new Error(`Expected regular file at ${rel}`);
   }
   return current;
 }
@@ -58,9 +51,10 @@ function findDevLoopProfileRange(text) {
       if (closeIdx !== -1 && closeIdx > line.lastIndexOf("<!--")) inHtmlComment = false;
       continue;
     }
-    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    const fenceMatch = line.match(/^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/);
     if (fenceMatch) {
-      inFence = { char: fenceMatch[1][0], len: fenceMatch[1].length };
+      const run = fenceMatch[1] ?? fenceMatch[2];
+      inFence = { char: run[0], len: run.length };
       continue;
     }
     if (line.includes("<!--")) {
@@ -95,11 +89,11 @@ function planAgentsContent(agentsPath, profileTemplate, force) {
     const trimmed = block.trim();
     let content;
     if (!range) {
-      content = `${existing.replace(/\s*$/, "")}\n\n${trimmed}\n`;
+      content = `${existing.trimEnd()}\n\n${trimmed}\n`;
     } else {
-      const before = existing.slice(0, range.start).replace(/\s*$/, "");
-      const after = existing.slice(range.end).replace(/^\s*/, "");
-      content = `${before ? `${before}\n\n` : ""}${trimmed}${after ? `\n\n${after.replace(/\s*$/, "")}\n` : "\n"}`;
+      const before = existing.slice(0, range.start).trimEnd();
+      const after = existing.slice(range.end).trimStart();
+      content = `${before ? `${before}\n\n` : ""}${trimmed}${after ? `\n\n${after.trimEnd()}\n` : "\n"}`;
     }
     const bytes = Buffer.byteLength(content, "utf8");
     if (bytes <= MAX_AGENTS_BYTES) return { content, bytes, action: range ? "replaced" : "appended" };
@@ -139,10 +133,43 @@ function planSettingsContent(realRoot, host) {
   return { path: settingsPath, content: `${JSON.stringify(merged, null, 2)}\n`, action: existed ? "merged" : "created" };
 }
 
+function commitPlannedWrites(writes) {
+  for (const w of writes) {
+    let checkPath = existsSync(w.path) ? w.path : dirname(w.path);
+    while (!existsSync(checkPath)) checkPath = dirname(checkPath);
+    accessSync(checkPath, constants.W_OK);
+    if (existsSync(w.path)) accessSync(dirname(w.path), constants.W_OK);
+    w.prev = existsSync(w.path) ? readFileSync(w.path) : null;
+  }
+  const createdDirs = [];
+  const committed = [];
+  try {
+    for (let i = 0; i < writes.length; i += 1) {
+      const w = writes[i];
+      let cur = dirname(w.path);
+      const missing = [];
+      while (!existsSync(cur)) { missing.unshift(cur); cur = dirname(cur); }
+      for (const d of missing) { mkdirSync(d); createdDirs.push(d); }
+      const tmp = `${w.path}.dev-loop-tmp-${process.pid}-${i}`;
+      writeFileSync(tmp, w.content, "utf8");
+      renameSync(tmp, w.path);
+      committed.push(w);
+    }
+  } catch (err) {
+    for (const w of committed.reverse()) {
+      try { if (w.prev === null) rmSync(w.path, { force: true }); else writeFileSync(w.path, w.prev); } catch { /* best-effort rollback */ }
+    }
+    for (const d of createdDirs.reverse()) {
+      try { rmSync(d, { recursive: true, force: true }); } catch { /* best-effort rollback */ }
+    }
+    throw err;
+  }
+}
+
 export function initProject({ host, dir = process.cwd(), force = false } = {}) {
   if (!VALID_HOSTS.has(host)) throw new Error(`Invalid or missing --host "${host ?? ""}". Expected copilot, claude, or gemini.`);
   const resolvedDir = resolve(dir);
-  const dirStat = lstatSync(resolvedDir, { throwIfNoEntry: false });
+  const dirStat = statSync(resolvedDir, { throwIfNoEntry: false });
   if (!dirStat || !dirStat.isDirectory()) throw new Error(`Target directory does not exist or is not a directory: ${resolvedDir}`);
   const realRoot = realpathSync(resolvedDir);
   const settingsPlan = planSettingsContent(realRoot, host);
@@ -151,27 +178,15 @@ export function initProject({ host, dir = process.cwd(), force = false } = {}) {
   const flowTemplate = `${readFileSync(FLOW_INDEX_ASSET, "utf8").replace(/\r\n/g, "\n").trimEnd()}\n`;
   const agentsPlan = planAgentsContent(agentsPath, readFileSync(PROJECT_PROFILE_ASSET, "utf8"), Boolean(force));
   const flowExists = existsSync(flowIndexPath);
-  if (settingsPlan) {
-    mkdirSync(dirname(settingsPlan.path), { recursive: true });
-    writeFileSync(settingsPlan.path, settingsPlan.content, "utf8");
-  }
-  if (!flowExists || force) {
-    mkdirSync(dirname(flowIndexPath), { recursive: true });
-    writeFileSync(flowIndexPath, flowTemplate, "utf8");
-  }
-  writeFileSync(agentsPath, agentsPlan.content, "utf8");
+  const writes = [
+    ...(settingsPlan ? [{ path: settingsPlan.path, content: settingsPlan.content }] : []),
+    ...(!flowExists || force ? [{ path: flowIndexPath, content: flowTemplate }] : []),
+    { path: agentsPath, content: agentsPlan.content },
+  ];
+  commitPlannedWrites(writes);
   return {
-    host,
-    dir: realRoot,
-    settingsPath: settingsPlan ? settingsPlan.path : null,
-    flowIndexPath,
-    agentsPath,
-    agentsBytes: agentsPlan.bytes,
-    actions: {
-      settings: settingsPlan ? settingsPlan.action : "none",
-      flowIndex: !flowExists ? "created" : force ? "overwritten" : "preserved",
-      agents: agentsPlan.action,
-    },
+    host, dir: realRoot, settingsPath: settingsPlan ? settingsPlan.path : null, flowIndexPath, agentsPath, agentsBytes: agentsPlan.bytes,
+    actions: { settings: settingsPlan ? settingsPlan.action : "none", flowIndex: !flowExists ? "created" : force ? "overwritten" : "preserved", agents: agentsPlan.action },
     instructions: host === "gemini" ? [...GEMINI_COMMANDS] : [],
   };
 }

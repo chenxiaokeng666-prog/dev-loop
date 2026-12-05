@@ -1845,8 +1845,12 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
     assert.match(helpLines.join("\n"), /Usage:.*metrics/i);
 
     const errLines = [];
+    const emptyOpts = ["--ledger-dir", join(dir, "no-ledger"), "--sessions-dir", join(dir, "no-sessions")];
     assert.equal(timing.runMetricsCli(["--unknown-flag"], { stderr: (s) => errLines.push(s) }), 1);
     assert.match(errLines.join("\n"), /unknown/i);
+    assert.equal(timing.runMetricsCli(["--format", "yaml", ...emptyOpts], { stderr: (s) => errLines.push(s) }), 1);
+    assert.equal(timing.runMetricsCli(["--maturity-days", "abc", ...emptyOpts], { stderr: (s) => errLines.push(s) }), 1);
+    assert.equal(timing.runMetricsCli(["--maturity-days", "-1", ...emptyOpts], { stderr: (s) => errLines.push(s) }), 1);
 
     const binDir = join(dir, ".bin");
     mkdirSync(binDir);
@@ -1854,6 +1858,11 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
     symlinkSync(resolve("scripts/collect-metrics.mjs"), shim);
     const prsPath = join(dir, "prs.json");
     writeFileSync(prsPath, "[]");
+    const cleanEnv = Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([k]) => k !== "NODE_TEST_CONTEXT" && k !== "NODE_OPTIONS" && !k.startsWith("GIT_"),
+      ),
+    );
 
     const raw = execFileSync(
       process.execPath,
@@ -1870,7 +1879,7 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
         "--format",
         "json",
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: cleanEnv },
     );
     const parsed = JSON.parse(raw);
     assert.equal(parsed.mergedPrCount, 0);

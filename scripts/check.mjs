@@ -542,12 +542,10 @@ function checkSkills() {
 function checkPackageJson() {
   const pkgPath = join(root, "package.json");
   if (!pathOrLinkExists(pkgPath)) {
-    if (pathOrLinkExists(join(root, "scripts/dev-loop-cli.mjs"))) {
-      fault(pkgPath, "package.json: missing root package.json");
-    }
+    if (pathOrLinkExists(join(root, "scripts/dev-loop-cli.mjs"))) fault(pkgPath, "package.json: missing root package.json");
     return;
   }
-  if (!checkExistingFileInsideDir(root, "package.json")) {
+  if (lstatSync(pkgPath).isSymbolicLink() || !checkExistingFileInsideDir(root, "package.json")) {
     fault(pkgPath, "package.json: must be a regular file inside repo root");
     return;
   }
@@ -561,10 +559,11 @@ function checkPackageJson() {
   if (pkg.license !== "MIT") fault(pkgPath, 'package.json: license must be "MIT"');
   if (pkg.type !== "module") fault(pkgPath, 'package.json: type must be "module"');
   if (typeof pkg.engines?.node !== "string" || !pkg.engines.node.trim()) fault(pkgPath, "package.json: engines.node is required");
-  for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
-    if (pkg[field] !== undefined && (!isPlainObject(pkg[field]) || Object.keys(pkg[field]).length > 0)) {
-      fault(pkgPath, `package.json: ${field} must be empty`);
-    }
+  for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"]) {
+    if (pkg[field] !== undefined && (!isPlainObject(pkg[field]) || Object.keys(pkg[field]).length > 0)) fault(pkgPath, `package.json: ${field} must be empty`);
+  }
+  for (const hook of ["preinstall", "install", "postinstall", "prepare"]) {
+    if (pkg.scripts?.[hook] !== undefined) fault(pkgPath, `package.json: lifecycle install script "${hook}" is forbidden`);
   }
   const requiredBins = ["dev-loop", "dev-loop-init", "dev-loop-metrics"];
   if (!isPlainObject(pkg.bin) || requiredBins.some((k) => typeof pkg.bin[k] !== "string")) {
@@ -572,9 +571,9 @@ function checkPackageJson() {
     return;
   }
   for (const [cmd, relTarget] of Object.entries(pkg.bin)) {
-    const target = typeof relTarget === "string" ? checkExistingFileInsideDir(root, relTarget) : null;
-    if (!target) {
-      fault(pkgPath, `package.json: bin "${cmd}" must point to a regular file inside repo root`);
+    const target = typeof relTarget === "string" && !isAbsolute(relTarget) ? checkExistingFileInsideDir(root, relTarget) : null;
+    if (!target || lstatSync(target).isSymbolicLink()) {
+      fault(pkgPath, `package.json: bin "${cmd}" must be a relative non-symlink file inside repo root`);
       continue;
     }
     const text = readFileSync(target, "utf8");
