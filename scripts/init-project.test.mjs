@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,6 +16,8 @@ import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { checkRepo } from "./check.mjs";
+import { runDevLoopCli } from "./dev-loop-cli.mjs";
 import { initProject, runInitCli } from "./init-project.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -259,3 +264,217 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     assert.equal(existsSync(join(targetDir, ".github")), false);
   });
 });
+
+function sanitizedEnv(extra = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k === "NODE_TEST_CONTEXT" || k === "NODE_OPTIONS" || k.startsWith("GIT_")) continue;
+    env[k] = v;
+  }
+  return { ...env, ...extra };
+}
+
+test("dev-loop-cli routes init, metrics, --help, --version, and rejects unknown subcommands", () => {
+  withTempDir("dev-loop-router-", (dir) => {
+    const out = [];
+    const err = [];
+    const io = {
+      cwd: dir,
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+    };
+
+    assert.equal(runDevLoopCli(["--help"], io), 0);
+    assert.match(out.join("\n"), /init/);
+    assert.match(out.join("\n"), /metrics/);
+
+    out.length = 0;
+    assert.equal(runDevLoopCli(["--version"], io), 0);
+    const pluginVersion = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8")).version;
+    assert.equal(out.join("\n").trim(), pluginVersion);
+
+    out.length = 0;
+    assert.equal(runDevLoopCli(["init", "--host", "copilot", "--dir", dir], io), 0);
+    assert.equal(existsSync(join(dir, ".github/copilot/settings.json")), true);
+
+    const prsPath = join(dir, "prs.json");
+    writeFileSync(prsPath, "[]");
+    out.length = 0;
+    assert.equal(
+      runDevLoopCli(
+        [
+          "metrics",
+          "--repo",
+          "org/app",
+          "--prs-file",
+          prsPath,
+          "--ledger-dir",
+          join(dir, "no-ledger"),
+          "--sessions-dir",
+          join(dir, "no-sessions"),
+          "--format",
+          "json",
+        ],
+        io,
+      ),
+      0,
+    );
+    assert.equal(JSON.parse(out.join("\n")).mergedPrCount, 0);
+
+    assert.equal(runDevLoopCli(["unknown-subcommand"], io), 1);
+    assert.match(err.join("\n"), /unknown/i);
+  });
+});
+
+test("symlinked .bin shims and real npx --yes file:<checkout> execute init and metrics end-to-end", () => {
+  withTempDir("dev-loop-npx-", (dir) => {
+    const binDir = join(dir, ".bin");
+    mkdirSync(binDir);
+    const devLoopShim = join(binDir, "dev-loop");
+    const initShim = join(binDir, "dev-loop-init");
+    const metricsShim = join(binDir, "dev-loop-metrics");
+    symlinkSync(join(REPO_ROOT, "scripts/dev-loop-cli.mjs"), devLoopShim);
+    symlinkSync(join(REPO_ROOT, "scripts/init-project.mjs"), initShim);
+    symlinkSync(join(REPO_ROOT, "scripts/collect-metrics.mjs"), metricsShim);
+
+    const shimRepo = join(dir, "shim-repo");
+    mkdirSync(shimRepo);
+    const shimInit = spawnSync(initShim, ["--host", "claude", "--dir", shimRepo], {
+      encoding: "utf8",
+      env: sanitizedEnv(),
+    });
+    assert.equal(shimInit.status, 0, shimInit.stderr);
+    assert.equal(existsSync(join(shimRepo, ".claude/settings.json")), true);
+
+    const prsPath = join(dir, "prs.json");
+    writeFileSync(prsPath, "[]");
+    const shimMetrics = spawnSync(
+      metricsShim,
+      [
+        "--repo",
+        "org/app",
+        "--prs-file",
+        prsPath,
+        "--ledger-dir",
+        join(dir, "no-ledger"),
+        "--sessions-dir",
+        join(dir, "no-sessions"),
+        "--format",
+        "json",
+      ],
+      { encoding: "utf8", env: sanitizedEnv() },
+    );
+    assert.equal(shimMetrics.status, 0, shimMetrics.stderr);
+    assert.equal(JSON.parse(shimMetrics.stdout).mergedPrCount, 0);
+
+    const npxCache = join(dir, "npm-cache");
+    const npxTarget = join(dir, "npx-target");
+    mkdirSync(npxCache);
+    mkdirSync(npxTarget);
+    const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
+    const pkgSpec = `file:${REPO_ROOT}`;
+
+    const npxInit = spawnSync(
+      npxCmd,
+      ["--yes", pkgSpec, "init", "--host", "copilot", "--dir", npxTarget],
+      {
+        cwd: npxTarget,
+        encoding: "utf8",
+        env: sanitizedEnv({ npm_config_cache: npxCache }),
+      },
+    );
+    assert.equal(npxInit.status, 0, npxInit.stderr);
+    assert.equal(existsSync(join(npxTarget, ".github/copilot/settings.json")), true);
+    assert.equal(existsSync(join(npxTarget, "docs/flows/INDEX.md")), true);
+    assert.ok(Buffer.byteLength(readFileSync(join(npxTarget, "AGENTS.md"), "utf8"), "utf8") <= 5_500);
+
+    const npxMetrics = spawnSync(
+      npxCmd,
+      [
+        "--yes",
+        pkgSpec,
+        "metrics",
+        "--repo",
+        "org/app",
+        "--prs-file",
+        prsPath,
+        "--ledger-dir",
+        join(dir, "no-ledger"),
+        "--sessions-dir",
+        join(dir, "no-sessions"),
+        "--format",
+        "json",
+      ],
+      {
+        cwd: npxTarget,
+        encoding: "utf8",
+        env: sanitizedEnv({ npm_config_cache: npxCache }),
+      },
+    );
+    assert.equal(npxMetrics.status, 0, npxMetrics.stderr);
+    assert.equal(JSON.parse(npxMetrics.stdout).mergedPrCount, 0);
+  });
+});
+
+test("checkRepo validates root package.json parity, zero dependencies, MIT license, private:false, and executable bin targets", () => {
+  assert.deepEqual(checkRepo(REPO_ROOT), []);
+
+  withTempDir("dev-loop-pkg-check-", (dir) => {
+    const repoCopy = join(dir, "repo");
+    mkdirSync(repoCopy);
+    for (const rel of [
+      "AGENTS.md",
+      "CHANGELOG.md",
+      "plugin.json",
+      "package.json",
+      "gemini-extension.json",
+      "dev-loop-context.md",
+      ".github",
+      ".claude-plugin",
+      "com.github.copilot",
+      "hooks",
+      "skills",
+      "scripts",
+      "tools",
+    ]) {
+      cpSync(join(REPO_ROOT, rel), join(repoCopy, rel), { recursive: true });
+    }
+    assert.deepEqual(checkRepo(repoCopy), []);
+
+    const pkgPath = join(repoCopy, "package.json");
+    const basePkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    const expectFault = (patch, pattern) => {
+      writeFileSync(pkgPath, `${JSON.stringify({ ...basePkg, ...patch }, null, 2)}\n`);
+      const faults = checkRepo(repoCopy);
+      assert.ok(
+        faults.some((f) => pattern.test(f)),
+        `expected fault matching ${pattern}, got: ${JSON.stringify(faults)}`,
+      );
+    };
+
+    expectFault({ version: "9.9.9" }, /package\.json:.*version/);
+    expectFault({ name: "wrong-name" }, /package\.json:.*name/);
+    expectFault({ private: true }, /package\.json:.*private/);
+    expectFault({ license: "Apache-2.0" }, /package\.json:.*license/);
+    expectFault({ type: "commonjs" }, /package\.json:.*type/);
+    expectFault({ dependencies: { chalk: "^5.0.0" } }, /package\.json:.*dependencies/);
+    expectFault({ devDependencies: { vitest: "^1.0.0" } }, /package\.json:.*devDependencies/);
+    expectFault({ bin: { "dev-loop": "../escape.mjs" } }, /package\.json:.*bin/);
+
+    writeFileSync(pkgPath, `${JSON.stringify(basePkg, null, 2)}\n`);
+    if (process.platform !== "win32") {
+      const cliTarget = join(repoCopy, "scripts/dev-loop-cli.mjs");
+      chmodSync(cliTarget, 0o644);
+      const faults = checkRepo(repoCopy);
+      assert.ok(faults.some((f) => /executable/.test(f)), `expected executable fault, got ${faults}`);
+      chmodSync(cliTarget, 0o755);
+    }
+
+    // Missing package.json when scripts/dev-loop-cli.mjs exists is caught; minimal synthetic fixtures without CLI pass
+    rmSync(pkgPath);
+    assert.ok(checkRepo(repoCopy).some((f) => /missing root package\.json/.test(f)));
+    rmSync(join(repoCopy, "scripts/dev-loop-cli.mjs"));
+    assert.deepEqual(checkRepo(repoCopy), []);
+  });
+});
+
