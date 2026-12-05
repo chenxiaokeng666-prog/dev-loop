@@ -599,10 +599,10 @@ test("T-M1-3: host capability contract, Copilot adapter, SKILL.md routing, PR te
   assert.match(shipSection, /delete the empty.*table/i);
   assert.match(section(prBody, "### GitHub Copilot review"), /repository.*automatic review|regardless of.*coding host/i);
 
-  const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
-  const ruleMap = section(readme, "## Rule/check map");
-  assert.match(ruleMap, /\[Plugin check\]\(scripts\/check\.mjs\)/);
-  assert.match(ruleMap, /\[Portability contract suite\]\(scripts\/portability-contract\.test\.mjs\)/);
+  const appChecks = readFileSync(join(REPO_ROOT, "docs/reference/application-checks.md"), "utf8");
+  const ruleMap = section(appChecks, "## Rule/check map");
+  assert.match(ruleMap, /\[Plugin check\]\(\.\.\/\.\.\/scripts\/check\.mjs\)/);
+  assert.match(ruleMap, /\[Portability contract suite\]\(\.\.\/\.\.\/scripts\/portability-contract\.test\.mjs\)/);
 
   const coreMdc = readFileSync(join(REPO_ROOT, "com.github.copilot/rules/core.mdc"), "utf8");
   assert.ok(coreMdc.trimEnd().split(/\r?\n/).length <= 60, "core.mdc must remain <= 60 lines");
@@ -1535,6 +1535,7 @@ test("T-M5: multi-host README matrix, T-IR8, rule/check map, CHANGELOG, and mani
   assert.match(changelog, /^## 0\.5\.16\b/m);
 
   const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+  const appChecks = readFileSync(join(REPO_ROOT, "docs/reference/application-checks.md"), "utf8");
   // Multi-host install / enable / verify / uninstall + runtime work-ledger guard matrix
   for (const hostToken of [
     "GitHub Copilot",
@@ -1554,12 +1555,12 @@ test("T-M5: multi-host README matrix, T-IR8, rule/check map, CHANGELOG, and mani
     "scripts/sync-host-core.mjs",
     "scripts/portability-contract.test.mjs",
   ]) {
-    assert.ok(readme.includes(hostToken), `README.md missing expected M5 token: ${hostToken}`);
+    assert.ok(appChecks.includes(hostToken), `docs/reference/application-checks.md missing expected M5 token: ${hostToken}`);
   }
 
   // Supported hosts separates installed verification from <dev-loop-checkout> source validation,
   // and distinguishes CI structural checks from local isolated temporary-home CLI runs
-  const supportedHosts = section(readme, "## Supported hosts");
+  const supportedHosts = section(appChecks, "## Supported hosts");
   assert.doesNotMatch(supportedHosts, /claude plugin validate --strict \./);
   assert.doesNotMatch(supportedHosts, /gemini extensions validate \./);
   assert.match(supportedHosts, /claude plugin validate --strict <dev-loop-checkout>/);
@@ -1568,15 +1569,17 @@ test("T-M5: multi-host README matrix, T-IR8, rule/check map, CHANGELOG, and mani
   assert.match(supportedHosts, /CI runs structural/i);
 
   // Objective infra-review telemetry distinguishes available ~/.copilot/session-state with unmatched PRs from absent session-state (unavailable / sessions_unavailable)
-  const telemetrySection = section(readme, "## Objective infra-review telemetry");
+  const telemetrySection = section(appChecks, "## Objective infra-review telemetry");
   assert.match(telemetrySection, /unmatched_non_copilot_or_missing_session/);
   assert.match(telemetrySection, /unavailable/);
   assert.match(telemetrySection, /sessions_unavailable/);
 
-  // Only one Rule/check map table exists (no second rule inventory), and it covers M2/M3/M5 limits
-  const mapHeadings = [...readme.matchAll(/^## Rule\/check map$/gm)];
-  assert.equal(mapHeadings.length, 1, "README.md must have exactly one ## Rule/check map section");
-  const ruleMap = readme.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  // Only one Rule/check map table exists across README.md and docs/reference/application-checks.md
+  const readmeMapHeadings = [...readme.matchAll(/^## Rule\/check map$/gm)];
+  const refMapHeadings = [...appChecks.matchAll(/^## Rule\/check map$/gm)];
+  assert.equal(readmeMapHeadings.length + refMapHeadings.length, 1, "expected exactly one ## Rule/check map section across README.md and docs/reference/application-checks.md");
+  assert.equal(refMapHeadings.length, 1, "docs/reference/application-checks.md must have ## Rule/check map");
+  const ruleMap = appChecks.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
   assert.ok(ruleMap.includes(".claude-plugin/hooks.json"));
   assert.ok(ruleMap.includes("gemini-extension.json"));
   assert.ok(ruleMap.includes("dev-loop-context.md"));
@@ -1920,6 +1923,49 @@ test("T-OSS-M1-3: git index tracks zero .superpowers files and README.md omits s
   const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
   assert.doesNotMatch(readme, /This repo is private/i);
 });
+
+test("T-OSS-M3-1: concise conversion README.md (< 180 lines) covers badges, Mermaid diagram, npx init/metrics, owner-only work-ledger, and Sponsors", () => {
+  const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+  const lineCount = readme.split(/\r?\n/).length;
+  assert.ok(lineCount < 180, `expected README.md < 180 lines, got ${lineCount}`);
+  assert.match(readme, /actions\/workflows\/check\.yml/);
+  assert.match(readme, /\(LICENSE\)/);
+  assert.match(readme, /node.*20|>=.*20/i);
+  assert.match(readme, /https:\/\/github\.com\/sponsors\/divydvd/);
+  assert.match(readme, /```mermaid\r?\n/);
+  assert.match(readme, /npx github:divydvd\/dev-loop init --host copilot/);
+  assert.match(readme, /npx github:divydvd\/dev-loop init --host claude/);
+  assert.match(readme, /npx github:divydvd\/dev-loop init --host gemini/);
+  assert.match(readme, /npx github:divydvd\/dev-loop metrics --repo <owner\/repo> --days 7/);
+  assert.match(readme, /\| Work-ledger source \| `tools\/work-ledger\/` \|/);
+  assert.match(readme, /optional,\s*advanced\s+owner-only/i);
+  assert.match(readme, /@github\/copilot-sdk\/extension/);
+  for (const ref of ["docs/reference/application-checks.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"]) {
+    assert.ok(readme.includes(ref), `README.md must link ${ref}`);
+  }
+});
+
+test("T-OSS-M3-2: every relative Markdown link in README.md, docs/reference/application-checks.md, and AGENTS.md resolves on disk within startup budget", () => {
+  const stripFencedCode = (md) => md.replace(/```[\s\S]*?```/g, "");
+  for (const relDoc of ["README.md", "docs/reference/application-checks.md"]) {
+    const absDoc = join(REPO_ROOT, relDoc);
+    assert.ok(existsSync(absDoc), `missing required documentation file: ${relDoc}`);
+    const body = stripFencedCode(readFileSync(absDoc, "utf8"));
+    for (const [, rawTarget] of body.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
+      const target = rawTarget.trim().split(/\s+/)[0];
+      if (!target || target.startsWith("#") || /^(?:https?:|mailto:)/i.test(target)) continue;
+      const relPath = target.split("#")[0];
+      const resolved = resolve(dirname(absDoc), relPath);
+      assert.ok(existsSync(resolved), `${relDoc} has broken relative link "${rawTarget}" -> ${resolved}`);
+    }
+  }
+  const agentsMd = readFileSync(join(REPO_ROOT, "AGENTS.md"), "utf8");
+  const coreMdc = readFileSync(join(REPO_ROOT, "com.github.copilot/rules/core.mdc"), "utf8");
+  assert.match(agentsMd, /docs\/reference\/application-checks\.md/);
+  const startupBytes = Buffer.byteLength(agentsMd, "utf8") + Buffer.byteLength(coreMdc, "utf8");
+  assert.ok(startupBytes <= 15_000, `AGENTS.md + core.mdc (${startupBytes} B) must stay <= 15,000 B`);
+});
+
 
 
 

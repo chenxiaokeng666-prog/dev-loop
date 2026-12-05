@@ -1883,6 +1883,38 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
     );
     const parsed = JSON.parse(raw);
     assert.equal(parsed.mergedPrCount, 0);
+
+    const rollingPrsPath = join(dir, "rolling-prs.json");
+    writeFileSync(
+      rollingPrsPath,
+      JSON.stringify([
+        { number: 11, title: "Old PR", mergedAt: "2026-11-20T00:00:00Z", createdAt: "2026-11-19T23:00:00Z", body: "", files: [], commits: [] },
+        { number: 12, title: "Recent PR", mergedAt: "2026-12-03T12:00:00Z", createdAt: "2026-12-03T11:00:00Z", body: "", files: [], commits: [] },
+      ]),
+    );
+    const fixedNowMs = Date.parse("2026-12-05T00:00:00Z");
+    const rollingOut = [];
+    assert.equal(
+      timing.runMetricsCli(
+        ["--prs-file", rollingPrsPath, "--days", "7", "--format", "json", ...emptyOpts],
+        { stdout: (s) => rollingOut.push(s), nowMs: fixedNowMs },
+      ),
+      0,
+    );
+    const rollingReport = JSON.parse(rollingOut.join("\n"));
+    assert.equal(rollingReport.window.from, "2026-11-28T00:00:00.000Z");
+    assert.equal(rollingReport.mergedPrCount, 1);
+
+    for (const badArgs of [
+      ["--days", "0", ...emptyOpts],
+      ["--days", "-3", ...emptyOpts],
+      ["--days", "abc", ...emptyOpts],
+      ["--days", "7", "--from", "2026-12-01T00:00:00Z", ...emptyOpts],
+    ]) {
+      const badErr = [];
+      assert.equal(timing.runMetricsCli(badArgs, { stderr: (s) => badErr.push(s), nowMs: fixedNowMs }), 1);
+      assert.match(badErr.join("\n"), /--days/i);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
