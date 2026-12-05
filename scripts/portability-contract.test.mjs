@@ -1933,6 +1933,10 @@ test("T-OSS-M3-1: concise conversion README.md (< 180 lines) covers badges, Merm
   assert.match(readme, /node.*20|>=.*20/i);
   assert.match(readme, /https:\/\/github\.com\/sponsors\/divydvd/);
   assert.match(readme, /```mermaid\r?\n/);
+  assert.match(readme, /copilot plugin disable superpowers@superpowers-marketplace/);
+  assert.match(readme, /copilot plugin disable dev-loop@dev-loop/);
+  assert.match(readme, /claude plugin disable superpowers@superpowers-marketplace/);
+  assert.match(readme, /claude plugin disable dev-loop@dev-loop/);
   assert.match(readme, /npx github:divydvd\/dev-loop init --host copilot/);
   assert.match(readme, /npx github:divydvd\/dev-loop init --host claude/);
   assert.match(readme, /npx github:divydvd\/dev-loop init --host gemini/);
@@ -1945,20 +1949,60 @@ test("T-OSS-M3-1: concise conversion README.md (< 180 lines) covers badges, Merm
   }
 });
 
-test("T-OSS-M3-2: every relative Markdown link in README.md, docs/reference/application-checks.md, and AGENTS.md resolves on disk within startup budget", () => {
+test("T-OSS-M3-2: every relative Markdown link and anchor in README.md, reference docs, community docs, and skills resolves on disk within startup budget", () => {
   const stripFencedCode = (md) => md.replace(/```[\s\S]*?```/g, "");
-  for (const relDoc of ["README.md", "docs/reference/application-checks.md"]) {
+  const githubSlug = (heading) =>
+    heading
+      .trim()
+      .toLowerCase()
+      .replace(/[`*_~]/g, "")
+      .replace(/[^\w\s-]/g, "")
+      .replace(/\s+/g, "-");
+  const extractHeadingSlugs = (md) =>
+    new Set([...stripFencedCode(md).matchAll(/^#{1,6}\s+(.+)$/gm)].map((m) => githubSlug(m[1])));
+
+  for (const relDoc of [
+    "README.md",
+    "docs/reference/application-checks.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "docs/launch/show-hn.md",
+    "skills/infra-review/SKILL.md",
+  ]) {
     const absDoc = join(REPO_ROOT, relDoc);
     assert.ok(existsSync(absDoc), `missing required documentation file: ${relDoc}`);
-    const body = stripFencedCode(readFileSync(absDoc, "utf8"));
+    const rawDoc = readFileSync(absDoc, "utf8");
+    const body = stripFencedCode(rawDoc);
     for (const [, rawTarget] of body.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
       const target = rawTarget.trim().split(/\s+/)[0];
-      if (!target || target.startsWith("#") || /^(?:https?:|mailto:)/i.test(target)) continue;
-      const relPath = target.split("#")[0];
-      const resolved = resolve(dirname(absDoc), relPath);
+      if (!target || /^(?:https?:|mailto:)/i.test(target)) continue;
+      const [relPath, anchor] = target.split("#");
+      const resolved = relPath ? resolve(dirname(absDoc), relPath) : absDoc;
       assert.ok(existsSync(resolved), `${relDoc} has broken relative link "${rawTarget}" -> ${resolved}`);
+      if (anchor) {
+        const slugs = extractHeadingSlugs(readFileSync(resolved, "utf8"));
+        assert.ok(slugs.has(anchor.toLowerCase()), `${relDoc} has broken heading anchor "#${anchor}" in ${resolved}`);
+      }
     }
   }
+
+  for (const relManifestDoc of ["docs/reference/application-checks.md", "CONTRIBUTING.md", "skills/infra-review/SKILL.md"]) {
+    const text = readFileSync(join(REPO_ROOT, relManifestDoc), "utf8");
+    for (const manifest of [
+      "plugin.json",
+      ".github/plugin/marketplace.json",
+      ".claude-plugin/plugin.json",
+      ".claude-plugin/marketplace.json",
+      "gemini-extension.json",
+      "package.json",
+    ]) {
+      assert.ok(text.includes(manifest), `${relManifestDoc} must list synchronized manifest ${manifest}`);
+    }
+  }
+  const changeSection = section(readFileSync(join(REPO_ROOT, "docs/reference/application-checks.md"), "utf8"), "## Change the plugin");
+  assert.ok(changeSection.includes("package.json"), "docs/reference/application-checks.md ## Change the plugin must include package.json");
+
   const agentsMd = readFileSync(join(REPO_ROOT, "AGENTS.md"), "utf8");
   const coreMdc = readFileSync(join(REPO_ROOT, "com.github.copilot/rules/core.mdc"), "utf8");
   assert.match(agentsMd, /docs\/reference\/application-checks\.md/);
@@ -1974,6 +2018,10 @@ test("T-OSS-M3-3: launch kit (demo.tape and show-hn.md) has verified repo facts,
 
   const tape = readFileSync(tapePath, "utf8");
   assert.match(tape, /^Output\s+/m);
+  assert.match(tape, /npm_config_yes=true/);
+  assert.match(tape, /PS1=/);
+  assert.match(tape, /trap\s+/);
+  assert.doesNotMatch(tape, /\bls\s+-[a-z]*l/i, "demo.tape must not use ls -l / ls -la which prints host usernames");
   assert.match(tape, /npx github:divydvd\/dev-loop init --host copilot/);
   assert.match(tape, /npx github:divydvd\/dev-loop metrics/);
 
@@ -1981,6 +2029,7 @@ test("T-OSS-M3-3: launch kit (demo.tape and show-hn.md) has verified repo facts,
   assert.match(showHn, /Show HN:/);
   assert.match(showHn, /gh repo edit divydvd\/dev-loop/);
   assert.match(showHn, /--add-topic/);
+  assert.match(showHn, /repos\/divydvd\/dev-loop\/private-vulnerability-reporting/);
   for (const fact of ["44", "7,798", "15,000", "1.0.106-8", "2.1.299", "0.32.1", "14", "90.0%", "skeptic-judge"]) {
     assert.ok(showHn.includes(fact), `docs/launch/show-hn.md missing verified fact: ${fact}`);
   }

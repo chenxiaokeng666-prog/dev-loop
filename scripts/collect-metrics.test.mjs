@@ -1905,15 +1905,66 @@ test("CLI entry resolves .bin symlinks and exports runMetricsCli with --help and
     assert.equal(rollingReport.window.from, "2026-11-28T00:00:00.000Z");
     assert.equal(rollingReport.mergedPrCount, 1);
 
-    for (const badArgs of [
-      ["--days", "0", ...emptyOpts],
-      ["--days", "-3", ...emptyOpts],
-      ["--days", "abc", ...emptyOpts],
-      ["--days", "7", "--from", "2026-12-01T00:00:00Z", ...emptyOpts],
+    const toAnchoredOut = [];
+    assert.equal(
+      timing.runMetricsCli(
+        ["--prs-file", rollingPrsPath, "--days", "7", "--to", "2026-12-04T00:00:00Z", "--format", "json", ...emptyOpts],
+        { stdout: (s) => toAnchoredOut.push(s), nowMs: fixedNowMs },
+      ),
+      0,
+    );
+    assert.equal(JSON.parse(toAnchoredOut.join("\n")).window.from, "2026-11-27T00:00:00.000Z");
+
+    // Verify nowMs forwards into collectMetrics matureCutoffMs so future fixedNowMs (without --to) evaluates 14-day survival deterministically
+    const survivalRepo = initGitRepo();
+    try {
+      writeFileSync(join(survivalRepo, "src/index.js"), "export const x = 1;\n");
+      git(survivalRepo, ["add", "src/index.js"]);
+      git(survivalRepo, ["commit", "-q", "-m", "feat: add index"]);
+      const sha = git(survivalRepo, ["rev-parse", "HEAD"]);
+      const futurePrsPath = join(dir, "future-prs.json");
+      writeFileSync(
+        futurePrsPath,
+        JSON.stringify([
+          {
+            number: 21,
+            title: "Future cohort PR",
+            mergedAt: "2099-01-01T00:00:00Z",
+            createdAt: "2098-12-31T23:00:00Z",
+            mergeCommit: { oid: sha },
+            headRefOid: sha,
+            body: "",
+            files: [{ path: "src/index.js", additions: 1, deletions: 0 }],
+            commits: [{ oid: sha }],
+          },
+        ]),
+      );
+      const futureOut = [];
+      assert.equal(
+        timing.runMetricsCli(
+          ["--prs-file", futurePrsPath, "--checkout", survivalRepo, "--days", "21", "--format", "json", ...emptyOpts],
+          { stdout: (s) => futureOut.push(s), nowMs: Date.parse("2099-01-16T00:00:00Z") },
+        ),
+        0,
+      );
+      const futureReport = JSON.parse(futureOut.join("\n"));
+      assert.equal(futureReport.durability.codeSurvival.status, "ok");
+      assert.equal(futureReport.durability.codeSurvival.survivingLines, 1);
+    } finally {
+      rmSync(survivalRepo, { recursive: true, force: true });
+    }
+
+    for (const [badArgs, pattern] of [
+      [["--days", "0", ...emptyOpts], /--days/i],
+      [["--days=-3", ...emptyOpts], /Invalid --days "-3"/i],
+      [["--days", "abc", ...emptyOpts], /--days/i],
+      [["--days", "7", "--from", "2026-12-01T00:00:00Z", ...emptyOpts], /--days/i],
+      [["--days", "7", "--to", "", ...emptyOpts], /Invalid --to/i],
+      [["--days", "7", "--to", "not-a-date", ...emptyOpts], /Invalid --to/i],
     ]) {
       const badErr = [];
       assert.equal(timing.runMetricsCli(badArgs, { stderr: (s) => badErr.push(s), nowMs: fixedNowMs }), 1);
-      assert.match(badErr.join("\n"), /--days/i);
+      assert.match(badErr.join("\n"), pattern);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

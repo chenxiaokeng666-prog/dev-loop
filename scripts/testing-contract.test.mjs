@@ -374,13 +374,14 @@ test("T-IR8: infra review and project profile are host-aware across Copilot, Cla
   assert.match(measure, /work-ledger.*Copilot-only|Copilot-only.*work-ledger/i);
   assert.match(measure, /instructions only/i);
 
-  // Step 5: Core PR bumps all 5 manifests + sync-host-core.mjs
+  // Step 5: Core PR bumps all 6 manifests + sync-host-core.mjs
   for (const manifest of [
     "plugin.json",
     ".github/plugin/marketplace.json",
     ".claude-plugin/plugin.json",
     ".claude-plugin/marketplace.json",
     "gemini-extension.json",
+    "package.json",
   ]) {
     assert.ok(output.includes(manifest), `Step 5 Core PR must list ${manifest}`);
   }

@@ -6,7 +6,7 @@ This document provides the repository metadata commands and the `Show HN` launch
 
 ## 1. Repository Metadata and Topics (`gh repo edit`)
 
-Review and run this command once the open-source launch pull requests merge to `main`:
+Review and run these commands once the open-source launch pull requests merge to `main`:
 
 ```bash
 gh repo edit divydvd/dev-loop \
@@ -22,6 +22,9 @@ gh repo edit divydvd/dev-loop \
   --add-topic developer-tools \
   --enable-issues \
   --enable-discussions=false
+
+# Enable GitHub Private Vulnerability Reporting so SECURITY.md's advisory link resolves
+gh api --method PUT repos/divydvd/dev-loop/private-vulnerability-reporting
 ```
 
 Optional terminal demo recording (requires Charmbracelet `vhs`):

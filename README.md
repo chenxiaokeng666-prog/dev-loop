@@ -36,16 +36,20 @@ flowchart LR
 ```bash
 copilot plugin marketplace add obra/superpowers-marketplace
 copilot plugin install superpowers@superpowers-marketplace
+copilot plugin disable superpowers@superpowers-marketplace
 copilot plugin marketplace add divydvd/dev-loop
 copilot plugin install dev-loop@dev-loop
+copilot plugin disable dev-loop@dev-loop
 ```
 
 **Claude Code (`>= 2.1.299`):**
 ```bash
 claude plugin marketplace add obra/superpowers-marketplace
 claude plugin install superpowers@superpowers-marketplace
+claude plugin disable superpowers@superpowers-marketplace
 claude plugin marketplace add divydvd/dev-loop
 claude plugin install dev-loop@dev-loop
+claude plugin disable dev-loop@dev-loop
 ```
 
 **Gemini CLI (`>= 0.32.1`):**
@@ -53,6 +57,8 @@ claude plugin install dev-loop@dev-loop
 gemini extensions install https://github.com/obra/superpowers
 gemini extensions install https://github.com/divydvd/dev-loop
 ```
+
+The `disable` commands keep both plugins off globally until a project turns them on in Step 2.
 
 ### 2. Initialize your repository with `npx`
 

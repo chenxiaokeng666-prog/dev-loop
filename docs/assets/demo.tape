@@ -15,7 +15,7 @@ Set TypingSpeed 40ms
 Set Theme "GitHub Dark"
 
 Hide
-Type "DEMO_DIR=$(mktemp -d) && cd \"$DEMO_DIR\" && git init -q && clear"
+Type "export PS1='$ ' npm_config_yes=true && DEMO_DIR=$(mktemp -d) && trap 'cd / && rm -rf \"$DEMO_DIR\"' EXIT && cd \"$DEMO_DIR\" && git init -q && clear"
 Enter
 Sleep 500ms
 Show
@@ -27,7 +27,7 @@ Type "npx github:divydvd/dev-loop init --host copilot"
 Enter
 Sleep 4s
 
-Type "ls -la .github/copilot/settings.json docs/flows/INDEX.md AGENTS.md"
+Type "ls -1 .github/copilot/settings.json docs/flows/INDEX.md AGENTS.md"
 Enter
 Sleep 2s
 
@@ -39,5 +39,6 @@ Enter
 Sleep 3s
 
 Hide
-Type "rm -rf \"$DEMO_DIR\""
+Type "cd / && rm -rf \"$DEMO_DIR\""
 Enter
+Sleep 500ms
