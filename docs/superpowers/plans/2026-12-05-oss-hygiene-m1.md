@@ -244,3 +244,7 @@ git commit -m "chore(oss): untrack .superpowers ledger and remove stale private-
 
 ## Execution Ledger
 - `2026-12-05`: Owner approved 3-milestone delivery plan and Milestone 1 design (`Approve as proposed (recommended)`). Spec saved to `docs/superpowers/specs/2026-12-05-oss-community-launch-m1-design.md`. Plan and pre-implementation test matrix saved here before code edits. Executing inline via `executing-plans` (`Core Rule 7`: `3 <= 6` tasks, `0` risky areas).
+- `2026-12-05`: Task 1 complete (`d8f72d9..c5de1eb`): added `T-OSS-M1-1`, enforced cross-manifest `license` validation and parity in `scripts/check.mjs`, bumped all 5 manifests to `0.5.26` with `"license": "MIT"`, and added `CHANGELOG.md` `0.5.26` entry (`20/20` tests pass in `portability-contract.test.mjs` + `release.test.mjs`).
+- `2026-12-05`: Task 2 complete (`c5de1eb..289c399`): added `T-OSS-M1-2` and created `LICENSE`, `.gitignore`, `CONTRIBUTING.md`, `SECURITY.md`, `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/{bug_report.yml,feature_request.yml,config.yml}`, and `.github/PULL_REQUEST_TEMPLATE.md` (`check: no faults`, `T-OSS-M1-2` pass).
+- `2026-12-05`: Task 3 complete: added `T-OSS-M1-3`, untracked `.superpowers/sdd/2026-10-30-local-maven-recovery/progress.md` via `git rm --cached`, removed stale private-repo bullet from `README.md`, and verified `node scripts/check.mjs` (`0` faults), `161/161` `scripts/*.test.mjs`, `261/262` (`1` skipped) `tools/work-ledger/*.test.mjs`, and isolated `copilot` / `claude --strict` / `gemini` CLI checks.
+

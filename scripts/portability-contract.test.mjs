@@ -1852,4 +1852,34 @@ test("T-OSS-M1-2: repository includes MIT LICENSE, scoped .gitignore, community 
   assert.match(prTemplate, /skills\/dev-loop\/assets\/pr-body\.md/);
 });
 
+test("T-OSS-M1-3: git index tracks zero .superpowers files and README.md omits stale private-repo claim", () => {
+  const trackedSuperpowers = spawnSync("git", ["ls-files", ".superpowers"], {
+    cwd: REPO_ROOT,
+    env: sanitizedEnv(),
+    encoding: "utf8",
+  });
+  assert.equal(trackedSuperpowers.status, 0);
+  assert.equal(
+    trackedSuperpowers.stdout.trim(),
+    "",
+    `expected zero tracked .superpowers files, got: ${trackedSuperpowers.stdout.trim()}`,
+  );
+
+  // Verify non-no-index git check-ignore also ignores the formerly tracked file now that it is untracked
+  const realIgnoreCheck = spawnSync(
+    "git",
+    ["check-ignore", "-q", ".superpowers/sdd/2026-10-30-local-maven-recovery/progress.md"],
+    { cwd: REPO_ROOT, env: sanitizedEnv() },
+  );
+  assert.equal(
+    realIgnoreCheck.status,
+    0,
+    "expected git check-ignore (with index) to ignore untracked .superpowers ledger",
+  );
+
+  const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+  assert.doesNotMatch(readme, /This repo is private/i);
+});
+
+
 
