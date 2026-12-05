@@ -20,9 +20,9 @@ External developers currently need manual JSON edits and template copies to adop
 
 - **Goal:** Add a zero-dependency `init --host copilot|claude|gemini` setup CLI, expose `npx github:divydvd/dev-loop init` and `npx github:divydvd/dev-loop metrics` through a root `package.json`, and clearly document `tools/work-ledger/` as an optional, advanced owner-only Copilot SDK extension.
 - **Done when:**
-  - [ ] `scripts/init-project.mjs` (`chmod +x`, zero dependencies) supports `init --host copilot|claude|gemini [--dir <path>] [--force]` and direct `--host ...`, additively merges `enabledPlugins` and `extraKnownMarketplaces` into `.github/copilot/settings.json` (`copilot`) or `.claude/settings.json` (`claude`) without clobbering existing keys, leaves repo settings untouched and prints exact `gemini extensions install/enable` commands for `gemini`, scaffolds `docs/flows/INDEX.md` from `skills/flow-docs/assets/flow-index.md`, and writes/merges `## Dev-loop profile` in `AGENTS.md` (`<= 5,500` UTF-8 bytes) without overwriting an existing profile unless `--force` is passed.
-  - [ ] Root `package.json` (`"name": "dev-loop"`, `"version": "0.5.27"`, `"private": false`, `"license": "MIT"`, `"type": "module"`, `"engines": { "node": ">=20" }`, zero dependencies) and `scripts/dev-loop-cli.mjs` + symlink-safe `scripts/collect-metrics.mjs` allow `npx --yes file:<checkout> init ...` and `npx --yes file:<checkout> metrics ...` to execute end-to-end, validated by `scripts/check.mjs` and `.github/workflows/check.yml`.
-  - [ ] `README.md` (`Work-ledger source` row), `tools/work-ledger/README.md`, and `tools/work-ledger/PACKAGE.sha256` clearly label `tools/work-ledger/` as an optional, advanced owner-only `@github/copilot-sdk/extension` tool that external plugin users do not install (`owner-install.mjs` has no `--fresh-install`), `CHANGELOG.md` and all manifests are synced to `0.5.27`, and `com.github.copilot/rules/core.mdc` has `0` diff lines.
+  - [x] `scripts/init-project.mjs` (`chmod +x`, zero dependencies) supports `init --host copilot|claude|gemini [--dir <path>] [--force]` and direct `--host ...`, additively merges `enabledPlugins` and `extraKnownMarketplaces` into `.github/copilot/settings.json` (`copilot`) or `.claude/settings.json` (`claude`) without clobbering existing keys, leaves repo settings untouched and prints exact `gemini extensions install/enable` commands for `gemini`, scaffolds `docs/flows/INDEX.md` from `skills/flow-docs/assets/flow-index.md`, and writes/merges `## Dev-loop profile` in `AGENTS.md` (`<= 5,500` UTF-8 bytes) without overwriting an existing profile unless `--force` is passed.
+  - [x] Root `package.json` (`"name": "dev-loop"`, `"version": "0.5.27"`, `"private": false`, `"license": "MIT"`, `"type": "module"`, `"engines": { "node": ">=20" }`, zero dependencies) and `scripts/dev-loop-cli.mjs` + symlink-safe `scripts/collect-metrics.mjs` allow `npx --yes file:<checkout> init ...` and `npx --yes file:<checkout> metrics ...` to execute end-to-end, validated by `scripts/check.mjs` and `.github/workflows/check.yml`.
+  - [x] `README.md` (`Work-ledger source` row), `tools/work-ledger/README.md`, and `tools/work-ledger/PACKAGE.sha256` clearly label `tools/work-ledger/` as an optional, advanced owner-only `@github/copilot-sdk/extension` tool that external plugin users do not install (`owner-install.mjs` has no `--fresh-install`), `CHANGELOG.md` and all manifests are synced to `0.5.27`, and `com.github.copilot/rules/core.mdc` has `0` diff lines.
 - **Required evidence:**
   - `node scripts/check.mjs` -> exit `0` (`check: no faults`) at final `HEAD`
   - `env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs scripts/collect-metrics.test.mjs scripts/portability-contract.test.mjs scripts/release.test.mjs` -> all pass at final `HEAD`
@@ -72,7 +72,7 @@ External developers currently need manual JSON edits and template copies to adop
 - Keep `README.md` changes restricted to line 21 (`| Work-ledger source | ... |`) so sibling PR `#58` (`M1`) and `M3` merge cleanly.
 - Use version `0.5.27` across `plugin.json`, `.github/plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, `package.json`, and `CHANGELOG.md`.
 - Strip `NODE_TEST_CONTEXT`, `NODE_OPTIONS`, and `GIT_*` environment variables when spawning child `node`, `npx`, or `git` processes in `node:test` suites, and pass a temporary `npm_config_cache` directory to `npx`.
-- Never commit or include local `/Users/...` or `/Volumes/...` filesystem paths in repository files or the PR body.
+- Never commit or include machine-specific local home or volume filesystem paths in repository files or the PR body.
 - Write at least `80%` of prose in ASD-STE100 Simplified Technical English.
 
 ## Review Focus
@@ -114,7 +114,7 @@ External developers currently need manual JSON edits and template copies to adop
   - `initProject({ host, dir = process.cwd(), force = false }): { host: "copilot" | "claude" | "gemini", dir: string, settingsPath: string | null, flowIndexPath: string, agentsPath: string, agentsBytes: number, actions: Record<string, string>, instructions: string[] }`
   - `runInitCli(argv: string[], io?: { stdout?: (line: string) => void, stderr?: (line: string) => void, cwd?: string }): number`
 
-- [ ] **Step 1: Write failing unit and boundary tests in `scripts/init-project.test.mjs` (`T1`–`T4`)**
+- [x] **Step 1: Write failing unit and boundary tests in `scripts/init-project.test.mjs` (`T1`–`T4`)**
 
 Cover:
 - `copilot` and `claude` in an empty temp directory create `.github/copilot/settings.json` or `.claude/settings.json` with `enabledPlugins` (`"superpowers@superpowers-marketplace": true`, `"dev-loop@dev-loop": true`) and `extraKnownMarketplaces` (`obra/superpowers-marketplace`, `divydvd/dev-loop`), scaffold `docs/flows/INDEX.md` matching `flow-index.md`, and write `AGENTS.md` with `Buffer.byteLength <= 5_500`.
@@ -124,21 +124,21 @@ Cover:
 - Existing `AGENTS.md` with multi-byte UTF-8 preamble (`~1,200` bytes) strips HTML template comments from `project-profile.md` so combined `Buffer.byteLength(agents, "utf8") <= 5_500`, and oversized `AGENTS.md` (`> 5,500` bytes even after comment stripping) aborts with zero disk writes.
 - CLI accepts both `["init", "--host", "copilot", ...]` and `["--host", "copilot", ...]`, supports `--help`, and rejects missing/invalid `--host`, extra positionals, or symlinked paths inside `--dir` escaping the target root.
 
-- [ ] **Step 2: Run `scripts/init-project.test.mjs` to verify RED**
+- [x] **Step 2: Run `scripts/init-project.test.mjs` to verify RED**
 
 Run: `env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs`
 Expected: FAIL (`ERR_MODULE_NOT_FOUND` for `./init-project.mjs`)
 
-- [ ] **Step 3: Implement `scripts/init-project.mjs` (`chmod 0755`)**
+- [x] **Step 3: Implement `scripts/init-project.mjs` (`chmod 0755`)**
 
 Implement pure planning (`planInit`) before writes, `lstatSync` symlink rejection along every target path segment inside `realpathSync(dir)`, top-level Markdown heading range parser skipping ` ``` `/`~~~` fences and `<!-- ... -->` comments, UTF-8 byte budget enforcement (`MAX_AGENTS_BYTES = 5_500`), and `realpathSync`-guarded CLI entry point.
 
-- [ ] **Step 4: Run `scripts/init-project.test.mjs` and `node scripts/check.mjs` to verify GREEN**
+- [x] **Step 4: Run `scripts/init-project.test.mjs` and `node scripts/check.mjs` to verify GREEN**
 
 Run: `env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs && node scripts/check.mjs`
 Expected: PASS (`check: no faults`)
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```bash
 git add scripts/init-project.mjs scripts/init-project.test.mjs
@@ -165,7 +165,7 @@ git commit -m "feat(cli): add zero-dependency project initializer"
   - `runDevLoopCli(argv: string[], io?): number` in `scripts/dev-loop-cli.mjs`
   - `checkPackageJson(root: string, plugin: { name?: string, version?: string }): void` in `scripts/check.mjs`
 
-- [ ] **Step 1: Add failing tests for `dev-loop-cli`, symlinked `.bin/` shims, `npx --yes file:<checkout>`, and `checkPackageJson` (`T5`, `T6`)**
+- [x] **Step 1: Add failing tests for `dev-loop-cli`, symlinked `.bin/` shims, `npx --yes file:<checkout>`, and `checkPackageJson` (`T5`, `T6`)**
 
 Extend `scripts/init-project.test.mjs` and `scripts/collect-metrics.test.mjs` to test:
 - `runDevLoopCli(["init", ...])`, `runDevLoopCli(["metrics", ...])`, `--help`, `--version`, and unknown subcommand (`exit 1`).
@@ -173,24 +173,24 @@ Extend `scripts/init-project.test.mjs` and `scripts/collect-metrics.test.mjs` to
 - Real `npx --yes file:<checkout> init --host copilot --dir <tmp>` and `npx --yes file:<checkout> metrics --repo <tmpGitRepo>` succeed with isolated `npm_config_cache`.
 - `checkRepo()` passes on `REPO_ROOT` with `package.json`, still passes on minimal fixtures without `package.json`, and rejects `package.json` version mismatch, `"private": true`, non-`"MIT"` license, non-empty `dependencies` / `devDependencies`, missing/escaping `bin` paths, and non-executable `bin` targets.
 
-- [ ] **Step 2: Run tests to verify RED**
+- [x] **Step 2: Run tests to verify RED**
 
 Run: `env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs scripts/collect-metrics.test.mjs`
 Expected: FAIL (`ERR_MODULE_NOT_FOUND` for `./dev-loop-cli.mjs` / missing `runMetricsCli` / missing `package.json`)
 
-- [ ] **Step 3: Implement `scripts/collect-metrics.mjs`, `scripts/dev-loop-cli.mjs`, `package.json`, `scripts/check.mjs`, and `.github/workflows/check.yml`**
+- [x] **Step 3: Implement `scripts/collect-metrics.mjs`, `scripts/dev-loop-cli.mjs`, `package.json`, `scripts/check.mjs`, and `.github/workflows/check.yml`**
 
 - Export `runMetricsCli(argv, io)` with `--help` / `-h` handling and `realpathSync` symlink check in `scripts/collect-metrics.mjs` (`chmod 0755`).
 - Create `scripts/dev-loop-cli.mjs` (`chmod 0755`) routing `init` -> `runInitCli` and `metrics` -> `runMetricsCli` (plus `--help` and `--version`).
 - Create root `package.json` (`"version"` matching current `plugin.json` `0.5.25` until Task 3 bumps all manifests together, `"private": false`, `"license": "MIT"`, `"type": "module"`, `"engines": { "node": ">=20" }`, `"bin"` entries).
 - Add `checkPackageJson(root, plugin)` to `scripts/check.mjs` and wire `node --test scripts/init-project.test.mjs` into `.github/workflows/check.yml`.
 
-- [ ] **Step 4: Run suites and `node scripts/check.mjs` to verify GREEN**
+- [x] **Step 4: Run suites and `node scripts/check.mjs` to verify GREEN**
 
 Run: `env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs scripts/collect-metrics.test.mjs scripts/portability-contract.test.mjs && node scripts/check.mjs`
 Expected: PASS (`check: no faults`)
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```bash
 git add package.json scripts/dev-loop-cli.mjs scripts/collect-metrics.mjs scripts/collect-metrics.test.mjs scripts/check.mjs scripts/init-project.test.mjs .github/workflows/check.yml
@@ -213,28 +213,28 @@ git commit -m "feat(cli): expose npx init and metrics package entry points"
 - Consumes: `checkRepo()` manifest + `package.json` version parity from Task 2 and `PACKAGE.sha256` verification in `tools/work-ledger/package.test.mjs`
 - Produces: Synchronized `0.5.27` release metadata, documented owner-only `tools/work-ledger/` boundary, and verified `PACKAGE.sha256` digest
 
-- [ ] **Step 1: Add failing boundary assertions in `tools/work-ledger/package.test.mjs` (`T7`)**
+- [x] **Step 1: Add failing boundary assertions in `tools/work-ledger/package.test.mjs` (`T7`)**
 
 Assert that both `README.md` (`Work-ledger source` row) and `tools/work-ledger/README.md` explicitly describe `tools/work-ledger/` as an optional, advanced owner-only `@github/copilot-sdk/extension` tool that external community plugin users do not install, and state that `owner-install.mjs` upgrades only an existing owner installation without `--fresh-install`.
 
-- [ ] **Step 2: Run `tools/work-ledger/package.test.mjs` to verify RED**
+- [x] **Step 2: Run `tools/work-ledger/package.test.mjs` to verify RED**
 
 Run: `env -u NODE_TEST_CONTEXT node --test tools/work-ledger/package.test.mjs`
 Expected: FAIL on the new owner-only boundary wording assertion
 
-- [ ] **Step 3: Update `README.md`, `tools/work-ledger/README.md`, `tools/work-ledger/PACKAGE.sha256`, all `6` manifests (`0.5.27`), and `CHANGELOG.md`**
+- [x] **Step 3: Update `README.md`, `tools/work-ledger/README.md`, `tools/work-ledger/PACKAGE.sha256`, all `6` manifests (`0.5.27`), and `CHANGELOG.md`**
 
 - Edit only line 21 in `README.md` (`| Work-ledger source | \`tools/work-ledger/\` | ... |`).
 - Clarify `## Abstract` and `## Boundary` in `tools/work-ledger/README.md` and update the `README.md` SHA-256 entry in `tools/work-ledger/PACKAGE.sha256`.
 - Bump `plugin.json`, `.github/plugin/marketplace.json` (`metadata.version` and `plugins[0].version`), `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` (`metadata.version` and `plugins[0].version`), `gemini-extension.json`, and `package.json` to `0.5.27`.
 - Add `## 0.5.27 (2026-12-05)` to `CHANGELOG.md` with evidence and verification commands.
 
-- [ ] **Step 4: Run `node scripts/check.mjs` and all `14` `.github/workflows/check.yml` suites to verify GREEN**
+- [x] **Step 4: Run `node scripts/check.mjs` and all `14` `.github/workflows/check.yml` suites to verify GREEN**
 
 Run: `node scripts/check.mjs && env -u NODE_TEST_CONTEXT node --test scripts/init-project.test.mjs scripts/device-handoff.test.mjs scripts/branch-maintenance.test.mjs scripts/independent-review.test.mjs scripts/prepare-review-panel.test.mjs scripts/budget-mode.test.mjs scripts/testing-contract.test.mjs scripts/scan-flow-drift.test.mjs scripts/collect-metrics.test.mjs scripts/mine-pr-evidence.test.mjs scripts/run-benchmark.test.mjs scripts/portability-contract.test.mjs scripts/release.test.mjs && env -u NODE_TEST_CONTEXT node --test tools/work-ledger/*.test.mjs`
 Expected: PASS (`check: no faults`, all `14` CI test suite commands green, `0` diff lines on `com.github.copilot/rules/core.mdc`)
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```bash
 git add README.md tools/work-ledger/README.md tools/work-ledger/PACKAGE.sha256 tools/work-ledger/package.test.mjs plugin.json .github/plugin/marketplace.json .claude-plugin/plugin.json .claude-plugin/marketplace.json gemini-extension.json package.json CHANGELOG.md docs/superpowers/specs/2026-12-05-oss-cli-metrics-m2-design.md docs/superpowers/plans/2026-12-05-oss-cli-metrics-m2.md
