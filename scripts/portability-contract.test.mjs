@@ -1584,3 +1584,67 @@ test("T-M5: multi-host README matrix, T-IR8, rule/check map, CHANGELOG, and mani
 
   assert.deepEqual(checkMod.checkRepo(REPO_ROOT), []);
 });
+
+test("host capability matrix and copilot/claude/gemini guides synchronize happy-flow video privacy, standalone URL, and local chat fallbacks", () => {
+  const hostsReadme = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/README.md"), "utf8");
+  const copilotHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/copilot.md"), "utf8");
+  const claudeHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/claude.md"), "utf8");
+  const geminiHost = readFileSync(join(REPO_ROOT, "skills/dev-loop/references/hosts/gemini.md"), "utf8");
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["copilot.md", copilotHost],
+    ["claude.md", claudeHost],
+    ["gemini.md", geminiHost],
+  ]) {
+    assert.match(doc, /happy-flow video/i, `${name} must cover happy-flow video evidence`);
+    assert.match(doc, /start.*transition.*end|frames across/i, `${name} must require multi-frame video privacy inspection`);
+    assert.match(doc, /personal data.*secret|personal-data.*secret/is, `${name} must inspect for personal data and secrets`);
+    assert.match(doc, /Please check/i, `${name} must require the local video path in Step-8 Please check when unuploaded`);
+    assert.match(
+      doc,
+      /personal data, secrets?, or machine-specific local OS-username paths/i,
+      `${name} must forbid personal data, secrets, and local OS-username paths in ## Screenshots reasons`,
+    );
+  }
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["copilot.md", copilotHost],
+  ]) {
+    assert.match(doc, /user-attachments\/assets\//, `${name} must document standalone user-attachments/assets/ video URLs`);
+    assert.match(doc, /alone on its own.*line|own paragraph line/i, `${name} must place video URLs alone on their own paragraph line`);
+    assert.match(doc, /!\[\.\.\.\]|<img/, `${name} must forbid wrapping video URLs in ![...] or <img>`);
+  }
+
+  assert.match(
+    hostsReadme,
+    /uninspectable|cannot inspect/i,
+    "hosts/README.md must block uninspectable media uploads",
+  );
+  assert.match(
+    copilotHost,
+    /publish_chat_update.*only when.*passed.*inspection|passed.*inspection.*publish_chat_update/is,
+    "copilot.md must restrict publish_chat_update to privacy-cleared videos",
+  );
+  assert.match(
+    copilotHost,
+    /never.*publish_chat_update.*personal data, secrets?, or uninspectable|do not.*publish_chat_update.*privacy|never attach privacy-blocked or uninspectable/is,
+    "copilot.md must forbid publish_chat_update on privacy-blocked or uninspectable videos",
+  );
+  assert.match(
+    copilotHost,
+    /always.*Please check|and give the exact local.*Please check/is,
+    "copilot.md must always require the local video path in Step-8 Please check when PR upload is skipped",
+  );
+
+  for (const [name, doc] of [
+    ["hosts/README.md", hostsReadme],
+    ["claude.md", claudeHost],
+    ["gemini.md", geminiHost],
+  ]) {
+    assert.match(doc, /delete the empty.*table/i, `${name} must delete the empty HTML table when no screenshot is uploaded`);
+    assert.match(doc, /not uploaded: github-pr-media skill is unavailable on this host/, `${name} must preserve the exact unavailable-skill fallback text`);
+    assert.match(doc, /ready/i, `${name} must preserve readiness when the local happy-flow video exists`);
+  }
+});

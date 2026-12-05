@@ -550,4 +550,56 @@ test("T-IR9: PR evidence rule miner, review checklist template, and Step-5 check
   assert.match(selfReview, /not.*startup|never.*startup|only during.*review/i);
 });
 
+test("happy-flow video is required for visible-flow readiness while privacy/host upload blocks stay local-ready and non-waivable", () => {
+  const core = read("com.github.copilot/rules/core.mdc");
+  assert.doesNotMatch(core, /happy-flow video/i, "core.mdc must remain generic (+0 startup bytes)");
+  assert.match(guidance, /screenshots alone do not prove.*flow/i);
+  assert.match(guidance, /happy-flow video/i);
+  const verifyReport = guidance.split("## Verify and report")[1]?.split("## Conclusion")[0] ?? "";
+  assert.match(
+    verifyReport,
+    /personal-data, secret, and uninspectable-media upload blocks on happy-flow videos and screenshots/i,
+  );
+  const skillDone = skill.split("- **Done:**")[1]?.split("\n")[0] ?? "";
+  const acceptanceDone = acceptance.split("  - Done:")[1]?.split("\n")[0] ?? "";
+  for (const [label, doneLine] of [
+    ["SKILL.md - **Done:**", skillDone],
+    ["acceptance-record.md - Done:", acceptanceDone],
+  ]) {
+    assert.match(doneLine, /happy-flow video/i, `${label} must require happy-flow video`);
+    assert.match(
+      doneLine,
+      /tested ancestor commit when no later commit changes that flow/i,
+      `${label} must preserve readiness when Step-6 video was recorded at any tested ancestor commit with no later flow change`,
+    );
+    assert.doesNotMatch(
+      doneLine,
+      /latest flow-affecting ancestor commit/i,
+      `${label} must not reject a Step-6 video recorded on a test/doc commit B between flow commit A and non-flow fix C`,
+    );
+    assert.match(
+      doneLine,
+      /video check.*waived|unless.*video check.*waived/i,
+      `${label} must allow a direct typed owner chat waiver of happy-flow video capture`,
+    );
+  }
+  const report = skill.split("## 8. Report")[1]?.split("## Stop conditions")[0] ?? "";
+  assert.match(report, /Passed scope:.*happy-flow video/i);
+  assert.match(report, /local.*video.*path|local file path/i);
+  assert.match(report, /privacy, uninspectable frames, host limits, or upload error/i);
+  assert.match(report, /tested ancestor commit when no later commit changes that flow/i);
+  assert.doesNotMatch(report, /latest flow-affecting ancestor commit/i);
+  assert.match(report, /video check.*waived.*ready with owner waiver|ready with owner waiver.*video/is);
+  assert.match(report, /open, not ready.*happy-flow video/i);
+  assert.ok(Buffer.byteLength(profile, "utf8") <= 5500, "project-profile.md must stay <= 5500 bytes");
+
+  const readme = read("README.md");
+  const ruleMap = readme.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  assert.match(ruleMap, /happy-flow video/i, "README Rule/check map must include happy-flow video rule");
+  for (const id of ["V-VID1", "V-VID2", "V-VID3", "V-VID4", "V-VID5"]) {
+    assert.ok(readme.includes(id), `README.md must document application check ${id}`);
+  }
+});
+
+
 
