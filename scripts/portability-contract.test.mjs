@@ -1777,3 +1777,79 @@ test("T-OSS-M1-1: checkRepo enforces manifest license validation and parity acro
   assert.match(changelog, /^## 0\.5\.26\b/m);
 });
 
+test("T-OSS-M1-2: repository includes MIT LICENSE, scoped .gitignore, community guides, FUNDING.yml, and valid GitHub issue/PR templates", () => {
+  const license = readFileSync(join(REPO_ROOT, "LICENSE"), "utf8");
+  assert.match(license, /^MIT License\b/m);
+  assert.match(license, /Copyright \(c\) 2026 Divy Dwivedi/);
+  assert.match(license, /Permission is hereby granted, free of charge/);
+
+  assert.equal(existsSync(join(REPO_ROOT, ".gitignore")), true, ".gitignore must exist at repo root");
+  for (const ignoredPath of [
+    ".DS_Store",
+    "nested/.DS_Store",
+    "node_modules/pkg/index.js",
+    ".superpowers/sdd/plan/progress.md",
+    ".env",
+    ".env.local",
+    "debug.log",
+    "logs/run.log",
+  ]) {
+    const res = spawnSync("git", ["check-ignore", "--no-index", "-q", ignoredPath], {
+      cwd: REPO_ROOT,
+      env: sanitizedEnv(),
+    });
+    assert.equal(res.status, 0, `expected .gitignore to ignore ${ignoredPath}`);
+  }
+  for (const trackedPath of [
+    "docs/superpowers/plans/example.md",
+    "docs/superpowers/specs/example-design.md",
+    ".github/workflows/check.yml",
+    "plugin.json",
+  ]) {
+    const res = spawnSync("git", ["check-ignore", "--no-index", "-q", trackedPath], {
+      cwd: REPO_ROOT,
+      env: sanitizedEnv(),
+    });
+    assert.equal(res.status, 1, `expected .gitignore NOT to ignore ${trackedPath}`);
+  }
+
+  const contributing = readFileSync(join(REPO_ROOT, "CONTRIBUTING.md"), "utf8");
+  assert.match(contributing, /node scripts\/check\.mjs/);
+  assert.match(contributing, /CHANGELOG\.md/);
+  assert.match(contributing, /\b400\b/);
+  assert.match(contributing, /com\.github\.copilot\/rules\/core\.mdc/);
+  assert.doesNotMatch(contributing, /\/Users\/|\/home\//);
+
+  const security = readFileSync(join(REPO_ROOT, "SECURITY.md"), "utf8");
+  assert.match(security, /https:\/\/github\.com\/divydvd\/dev-loop\/security\/advisories\/new/);
+  assert.match(security, /instructions?.*not.*sandbox|not a runtime sandbox|instruction-only/is);
+  assert.doesNotMatch(security, /\/Users\/|\/home\//);
+
+  const funding = readFileSync(join(REPO_ROOT, ".github/FUNDING.yml"), "utf8");
+  assert.match(funding, /^github:\s*\[divydvd\]\s*$/m);
+
+  for (const formName of ["bug_report.yml", "feature_request.yml"]) {
+    const raw = readFileSync(join(REPO_ROOT, ".github/ISSUE_TEMPLATE", formName), "utf8");
+    assert.doesNotMatch(raw, /\t/, `${formName} must use spaces, not tabs`);
+    assert.match(raw, /^name:\s+\S+/m, `${formName} missing name`);
+    assert.match(raw, /^description:\s+\S+/m, `${formName} missing description`);
+    assert.match(raw, /^title:\s+\S+/m, `${formName} missing title`);
+    assert.match(raw, /^body:\s*$/m, `${formName} missing body array`);
+    const ids = [...raw.matchAll(/^\s+id:\s+([a-z0-9_-]+)\s*$/gm)].map((m) => m[1]);
+    assert.ok(ids.length >= 2, `${formName} must declare at least 2 input field ids`);
+    assert.equal(new Set(ids).size, ids.length, `${formName} has duplicate input field ids`);
+    const labels = [...raw.matchAll(/^\s+label:\s+\S+/gm)];
+    assert.equal(labels.length, ids.length, `${formName} must pair each input id with an attributes.label`);
+  }
+
+  const issueConfig = readFileSync(join(REPO_ROOT, ".github/ISSUE_TEMPLATE/config.yml"), "utf8");
+  assert.doesNotMatch(issueConfig, /\t/);
+  assert.match(issueConfig, /^blank_issues_enabled:\s+(true|false)\s*$/m);
+
+  const prTemplate = readFileSync(join(REPO_ROOT, ".github/PULL_REQUEST_TEMPLATE.md"), "utf8");
+  assert.match(prTemplate, /node scripts\/check\.mjs/);
+  assert.match(prTemplate, /CHANGELOG\.md/);
+  assert.match(prTemplate, /skills\/dev-loop\/assets\/pr-body\.md/);
+});
+
+
