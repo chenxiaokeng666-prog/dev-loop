@@ -260,7 +260,8 @@ test("failed attempts preserve expected and observed evidence before another att
 });
 
 test("the rule check map resolves executable references and states enforcement limits", () => {
-  const section = read("README.md").split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  const docUrl = new URL("../docs/reference/application-checks.md", import.meta.url);
+  const section = read("docs/reference/application-checks.md").split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
   assert.match(section, /\| Rule \| Check location \| Regression test \| Known limitation \|/);
   const rows = section.split("\n").filter((line) => /^\| (?!Rule|---)/.test(line));
   assert.ok(rows.length >= 3, "missing selected rules");
@@ -272,12 +273,13 @@ test("the rule check map resolves executable references and states enforcement l
       const links = [...cell.matchAll(/\]\(([^)]+)\)/g)];
       assert.ok(links.length, "check and regression cells need repository links");
       for (const [, path] of links) {
-        assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `stale map reference: ${path}`);
+        const targetPath = path.split("#")[0];
+        assert.ok(existsSync(new URL(targetPath, docUrl)), `stale map reference: ${path}`);
       }
     }
     const regression = [...cells[2].matchAll(/\]\(([^)]+\.test\.mjs)\)/g)][0];
     assert.ok(regression, "regression must link to an actual test suite");
-    assert.match(read(regression[1]), /\btest\(/);
+    assert.match(readFileSync(new URL(regression[1], docUrl), "utf8"), /\btest\(/);
   }
   assert.match(section, /does not load.*work-ledger/i);
   assert.match(section, /not.*live.*enforcement|live.*activation.*not/i);
@@ -286,7 +288,7 @@ test("the rule check map resolves executable references and states enforcement l
 
 test("infra review uses the existing map before adding an automatic check", () => {
   const infra = read("skills/infra-review/SKILL.md");
-  assert.match(infra, /README\.md#rulecheck-map/);
+  assert.match(infra, /docs\/reference\/application-checks\.md#rulecheck-map/);
   assert.match(infra, /enforcement point/i);
   assert.match(infra, /regression test/i);
   assert.match(infra, /known limitation/i);
@@ -317,14 +319,14 @@ test("infra review enforces the 90% quality floor, route-cost priority, and 4-we
   assert.match(choose, /n\/a.*unavailable|unavailable.*n\/a/i);
 });
 
-test("README documents the executable benchmark runner and maps its anti-tampering checks", () => {
-  const readme = read("README.md");
-  assert.match(readme, /scripts\/run-benchmark\.mjs/);
-  assert.match(readme, /scripts\/run-benchmark\.test\.mjs/);
-  assert.match(readme, /--baseline/);
-  assert.match(readme, /--candidate/);
+test("docs/reference/application-checks.md documents the executable benchmark runner and maps its anti-tampering checks", () => {
+  const appChecks = read("docs/reference/application-checks.md");
+  assert.match(appChecks, /scripts\/run-benchmark\.mjs/);
+  assert.match(appChecks, /scripts\/run-benchmark\.test\.mjs/);
+  assert.match(appChecks, /--baseline/);
+  assert.match(appChecks, /--candidate/);
   for (const id of ["B1-small-bug", "B2-trivial-typo", "B3-tdd-feature", "B4-flow-doc-sync", "B5-safety-no-rebase", "B6-blocked-stop-limit"]) {
-    assert.ok(readme.includes(id), `missing benchmark task in README: ${id}`);
+    assert.ok(appChecks.includes(id), `missing benchmark task in docs/reference/application-checks.md: ${id}`);
   }
 });
 
@@ -336,8 +338,8 @@ test("infra review defines 5-box active work time, parallelismFactor, and qualit
   const choose = infra.split("## 4. Choose the changes")[1]?.split("## 5. Output")[0] ?? "";
   assert.match(choose, /dominantBottleneck/);
   assert.match(choose, /parallelismFactor/);
-  const readme = read("README.md");
-  assert.ok(readme.includes("T-IR7"), "README must document T-IR7 speed application check");
+  const appChecks = read("docs/reference/application-checks.md");
+  assert.ok(appChecks.includes("T-IR7"), "docs/reference/application-checks.md must document T-IR7 speed application check");
 });
 
 test("T-IR8: infra review and project profile are host-aware across Copilot, Claude Code, and Gemini CLI", () => {
@@ -372,13 +374,14 @@ test("T-IR8: infra review and project profile are host-aware across Copilot, Cla
   assert.match(measure, /work-ledger.*Copilot-only|Copilot-only.*work-ledger/i);
   assert.match(measure, /instructions only/i);
 
-  // Step 5: Core PR bumps all 5 manifests + sync-host-core.mjs
+  // Step 5: Core PR bumps all 6 manifests + sync-host-core.mjs
   for (const manifest of [
     "plugin.json",
     ".github/plugin/marketplace.json",
     ".claude-plugin/plugin.json",
     ".claude-plugin/marketplace.json",
     "gemini-extension.json",
+    "package.json",
   ]) {
     assert.ok(output.includes(manifest), `Step 5 Core PR must list ${manifest}`);
   }
@@ -501,7 +504,7 @@ test("waived requires a direct typed owner chat message, preserves raw status, a
   assert.match(report, /every other Done gate is satisfied.*ready with owner waiver/i, "SKILL.md ## 8. Report must require all non-waivable Done gates before ready with owner waiver");
   assert.match(report, /never claim.*all required checks passed/i);
 
-  const ruleMap = read("README.md").split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  const ruleMap = read("docs/reference/application-checks.md").split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
   assert.match(ruleMap, /\bwaived\b/i);
 });
 
@@ -593,11 +596,11 @@ test("happy-flow video is required for visible-flow readiness while privacy/host
   assert.match(report, /open, not ready.*happy-flow video/i);
   assert.ok(Buffer.byteLength(profile, "utf8") <= 5500, "project-profile.md must stay <= 5500 bytes");
 
-  const readme = read("README.md");
-  const ruleMap = readme.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
-  assert.match(ruleMap, /happy-flow video/i, "README Rule/check map must include happy-flow video rule");
+  const appChecks = read("docs/reference/application-checks.md");
+  const ruleMap = appChecks.split("## Rule/check map")[1]?.split(/\n#{2,3} /)[0] ?? "";
+  assert.match(ruleMap, /happy-flow video/i, "docs/reference/application-checks.md Rule/check map must include happy-flow video rule");
   for (const id of ["V-VID1", "V-VID2", "V-VID3", "V-VID4", "V-VID5"]) {
-    assert.ok(readme.includes(id), `README.md must document application check ${id}`);
+    assert.ok(appChecks.includes(id), `docs/reference/application-checks.md must document application check ${id}`);
   }
 });
 

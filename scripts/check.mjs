@@ -586,6 +586,9 @@ function checkPackageJson() {
   if (plugin && pkg.version !== plugin.version) fault(pkgPath, `package.json: version "${pkg.version}" !== plugin.json "${plugin.version}"`);
   if (pkg.private !== false) fault(pkgPath, "package.json: private must be false for npx execution");
   if (pkg.license !== "MIT") fault(pkgPath, 'package.json: license must be "MIT"');
+  if (plugin && typeof plugin.license === "string" && pkg.license !== plugin.license) {
+    fault(pkgPath, `package.json: license "${pkg.license}" !== plugin.json "${plugin.license}"`);
+  }
   if (pkg.type !== "module") fault(pkgPath, 'package.json: type must be "module"');
   if (typeof pkg.engines?.node !== "string" || !pkg.engines.node.trim()) fault(pkgPath, "package.json: engines.node is required");
   for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "bundleDependencies", "bundledDependencies"]) {

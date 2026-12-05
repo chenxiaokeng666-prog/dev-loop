@@ -12,12 +12,13 @@
 - Keep each pull request to one concern and 400 changed production lines or fewer. Tests, documentation, and generated files do not count toward this limit.
 - Keep `com.github.copilot/rules/core.mdc` generic and below 60 lines. Put project-specific facts in `AGENTS.md`, not in `core.mdc`.
 - If you edit `com.github.copilot/rules/core.mdc`, run `node scripts/sync-host-core.mjs` to update `dev-loop-context.md`.
-- Keep all five host manifests at the same version and `license` value:
+- Keep all six manifests at the same version and `license` value:
   - `plugin.json`
   - `.github/plugin/marketplace.json`
   - `.claude-plugin/plugin.json`
   - `.claude-plugin/marketplace.json`
   - `gemini-extension.json`
+  - `package.json`
 - Add a `CHANGELOG.md` entry for each version bump with `What`, `Why`, and `Check` bullets.
 - Do not add runtime `npm` dependencies to the root scripts.
 

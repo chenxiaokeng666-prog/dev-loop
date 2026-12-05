@@ -776,6 +776,28 @@ test("checkRepo validates root package.json parity, zero dependencies, MIT licen
     expectFault({ private: true }, /package\.json:.*private/);
     expectFault({ license: "Apache-2.0" }, /package\.json:.*license/);
     expectFault({ type: "commonjs" }, /package\.json:.*type/);
+
+    // Verify 6-manifest license parity: setting all 5 host manifests to Apache-2.0 while package.json remains MIT must fault
+    writeFileSync(pkgPath, `${JSON.stringify(basePkg, null, 2)}\n`);
+    for (const relManifest of ["plugin.json", ".claude-plugin/plugin.json", "gemini-extension.json"]) {
+      const p = join(repoCopy, relManifest);
+      const data = JSON.parse(readFileSync(p, "utf8"));
+      writeFileSync(p, `${JSON.stringify({ ...data, license: "Apache-2.0" }, null, 2)}\n`);
+    }
+    for (const relMarket of [".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"]) {
+      const p = join(repoCopy, relMarket);
+      const data = JSON.parse(readFileSync(p, "utf8"));
+      data.plugins[0].license = "Apache-2.0";
+      writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`);
+    }
+    const licenseParityFaults = checkRepo(repoCopy);
+    assert.ok(
+      licenseParityFaults.some((f) => /package\.json:.*license.*!==.*plugin\.json/i.test(f)),
+      `expected package.json vs plugin.json license parity fault, got: ${JSON.stringify(licenseParityFaults)}`,
+    );
+    for (const rel of ["plugin.json", ".claude-plugin/plugin.json", "gemini-extension.json", ".github/plugin/marketplace.json", ".claude-plugin/marketplace.json"]) {
+      cpSync(join(REPO_ROOT, rel), join(repoCopy, rel));
+    }
     expectFault({ dependencies: { chalk: "^5.0.0" } }, /package\.json:.*dependencies/);
     expectFault({ devDependencies: { vitest: "^1.0.0" } }, /package\.json:.*devDependencies/);
     expectFault({ bundleDependencies: ["chalk"] }, /package\.json:.*bundleDependencies/);
