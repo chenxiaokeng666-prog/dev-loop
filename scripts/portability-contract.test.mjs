@@ -2042,10 +2042,11 @@ test("T-OSS-M3-3: launch kit (demo.tape and show-hn.md) has verified repo facts,
 
   const pluginJson = JSON.parse(readFileSync(join(REPO_ROOT, "plugin.json"), "utf8"));
   const pkgJson = JSON.parse(readFileSync(join(REPO_ROOT, "package.json"), "utf8"));
-  assert.equal(pluginJson.version, "0.5.28");
-  assert.equal(pkgJson.version, "0.5.28");
+  assert.match(pluginJson.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(pkgJson.version, pluginJson.version);
 
   const changelog = readFileSync(join(REPO_ROOT, "CHANGELOG.md"), "utf8");
+  assert.match(changelog, new RegExp(`^## ${pluginJson.version.replaceAll(".", "\\.")} \\(`, "m"));
   assert.match(changelog, /^## 0\.5\.28 \(2026-12-05\)$/m);
   assert.match(changelog, /^## 0\.5\.27 \(2026-12-05\)$/m);
   assert.match(changelog, /^## 0\.5\.26 \(2026-12-05\)$/m);

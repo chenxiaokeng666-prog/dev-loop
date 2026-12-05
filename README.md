@@ -75,7 +75,7 @@ npx github:divydvd/dev-loop init --host claude
 npx github:divydvd/dev-loop init --host gemini
 ```
 
-`init` merges plugin settings additively (without overwriting existing keys), creates `docs/flows/INDEX.md`, and adds a starter `## Dev-loop profile` in `AGENTS.md` (`<= 5.5 KB`). Fill in your build/test commands and risky paths in `AGENTS.md`, then give your agent a task in one line.
+For Copilot and Claude Code, `init` merges repository plugin settings additively without overwriting existing keys; for Gemini CLI, `init` prints the `gemini extensions install/enable` commands to run. In all three hosts, `init` creates `docs/flows/INDEX.md` and adds a starter `## Dev-loop profile` in `AGENTS.md` (`<= 5.5 KB`). Fill in your build/test commands and risky paths in `AGENTS.md`, then give your agent a task in one line.
 
 > **Note on `tools/work-ledger/`:** `tools/work-ledger/` is an optional, advanced owner-only `@github/copilot-sdk/extension` runtime guard. External community users do not need or install it; the `dev-loop` plugin works across Copilot, Claude Code, and Gemini CLI without it.
 
