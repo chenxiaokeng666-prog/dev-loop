@@ -41,7 +41,7 @@ function findDevLoopProfileRange(text) {
     offset += rawLine.length + 1;
     let exp = "";
     for (const ch of rawLine) exp += ch === "\t" ? " ".repeat(4 - (exp.length % 4)) : ch;
-    exp = exp.replace(/ +$/, "");
+    let end = exp.length; while (end > 0 && exp[end - 1] === " ") end -= 1; exp = exp.slice(0, end);
     let col = 0, m = 0;
     for (; m < containers.length; m += 1) {
       const c = containers[m], rest = exp.slice(col);
@@ -63,10 +63,10 @@ function findDevLoopProfileRange(text) {
       if (bq) { inPara = false; leaf = null; containers.length = m; containers.push({ bq: true }); m = containers.length; col += bq[0].length; continue; }
       if (/^ {0,3}(?:\* *\* *\*[* ]*|- *- *-[- ]*|_ *_ *_[_ ]*)$/.test(rest)) { inPara = false; containers.length = m; themed = true; break; }
       const lm = rest.match(/^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/);
-      if (lm && !(inPara && m === containers.length && (!lm[3] || (lm[2].length > 1 && Number(lm[2].slice(0, -1)) !== 1)))) {
+      if (lm && !(inPara && containers[m]?.marker !== lm[2].at(-1) && (!lm[3] || (lm[2].length > 1 && Number(lm[2].slice(0, -1)) !== 1)))) {
         inPara = false; leaf = null; containers.length = m;
         const step = !lm[3] || lm[3].length >= 5 ? 1 : lm[3].length;
-        containers.push({ col: col + lm[1].length + lm[2].length + step, empty: !lm[3], closed: false });
+        containers.push({ col: col + lm[1].length + lm[2].length + step, marker: lm[2].at(-1), empty: !lm[3], closed: false });
         m = containers.length; col = containers.at(-1).col;
         if (!lm[3]) { themed = true; break; }
         continue;
@@ -83,8 +83,9 @@ function findDevLoopProfileRange(text) {
     if (hm) {
       containers.length = m; inPara = false;
       if (m === 0 && hm[1].length <= 2) {
-        const title = (hm[2] ?? "").replace(/(?:^| +)#+$/, "").trim();
-        if (sectionStart === -1) { if (hm[1] === "##" && title === "Dev-loop profile") sectionStart = lineStart; }
+        let t = (hm[2] ?? "").trim(), hi = t.length; while (hi > 0 && t[hi - 1] === "#") hi -= 1;
+        if (hi === 0 || (hi < t.length && t[hi - 1] === " ")) t = t.slice(0, hi).trimEnd();
+        if (sectionStart === -1) { if (hm[1] === "##" && t === "Dev-loop profile") sectionStart = lineStart; }
         else return { start: sectionStart, end: lineStart };
       }
       continue;
@@ -177,8 +178,9 @@ function commitPlannedWrites(writes, fsOps = {}) {
     const rbErrors = [];
     for (const tmp of stagedFiles) { try { ops.rmSync(tmp, { force: true }); } catch { /* ignore */ } }
     for (const w of committed.reverse()) {
-      try { if (w.existed) { ops.renameSync(w.bak, w.path); backups.delete(w.bak); } else ops.rmSync(w.path, { force: true }); }
-      catch (rbErr) { rbErrors.push(`${w.path}: ${rbErr.message}`); }
+      if (w.existed) backups.delete(w.bak);
+      try { if (w.existed) ops.renameSync(w.bak, w.path); else ops.rmSync(w.path, { force: true }); }
+      catch (rbErr) { rbErrors.push(`${w.path}${w.existed ? ` (backup at ${w.bak})` : ""}: ${rbErr.message}`); }
     }
     for (const bak of backups) { try { ops.rmSync(bak, { force: true }); } catch { /* ignore */ } }
     if (rbErrors.length === 0) { for (const d of createdDirs.reverse()) { try { ops.rmSync(d, { recursive: true, force: true }); } catch { /* ignore */ } } }

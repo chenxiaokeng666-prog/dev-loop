@@ -362,6 +362,37 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
     assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
     const forcedAfterContainers = readFileSync(join(dir, "AGENTS.md"), "utf8");
     assert.ok(forcedAfterContainers.startsWith(containerExamples.trimEnd()));
+
+    // Blockquote lazy continuation starting with `2. ` must NOT open a false top-level list hiding 3-space headings
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      [
+        "# Project",
+        "",
+        "> Quote line",
+        "2. Lazy continuation line",
+        "",
+        "   ## Dev-loop profile",
+        "Custom profile.",
+        "",
+        "   ## Keep trailing",
+        "Keep me after lazy quote.",
+        "",
+      ].join("\n"),
+    );
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir]).code, 1);
+    assert.equal(captureCli(["init", "--host", "gemini", "--dir", dir, "--force"]).code, 0);
+    const afterLazyQuote = readFileSync(join(dir, "AGENTS.md"), "utf8");
+    assert.doesNotMatch(afterLazyQuote, /Custom profile\./);
+    assert.match(afterLazyQuote, /## Keep trailing\nKeep me after lazy quote\./);
+
+    // Long space-padded lines in AGENTS.md must be scanned in linear time without quadratic backtracking
+    const paddedAgents = `# Project\n## ${"a"}${" ".repeat(100_000)}b\n${" ".repeat(100_000)}c\n`;
+    writeFileSync(join(dir, "AGENTS.md"), paddedAgents);
+    const t0 = performance.now();
+    assert.throws(() => initProject({ host: "gemini", dir }), /5,?500|5\.5 KB/i);
+    const elapsedMs = performance.now() - t0;
+    assert.ok(elapsedMs < 500, `expected linear scan < 500ms on 100 KB space lines, took ${elapsedMs.toFixed(1)}ms`);
   });
 
   if (process.platform !== "win32") {
@@ -485,7 +516,7 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
       assert.equal(statSync(settingsPath).mode & 0o777, 0o600);
       assert.equal(readdirSync(join(dir, ".claude")).some((f) => f.includes(".dev-loop-")), false);
 
-      // If backup restoration itself fails, the rollback failure is surfaced instead of hidden
+      // If backup restoration itself fails, the rollback failure is surfaced and the backup copy is preserved on disk
       assert.throws(
         () =>
           initProject({
@@ -500,12 +531,12 @@ test("rejects invalid CLI flags, malformed settings.json, and symlink escapes wi
               },
             },
           }),
-        /agents rename boom[\s\S]*rollback failed[\s\S]*restore boom/,
+        /agents rename boom[\s\S]*rollback failed[\s\S]*\.dev-loop-bak-[\s\S]*restore boom/,
       );
-      // Clean up the intentionally stranded backup from the simulated double fault
-      for (const f of readdirSync(join(dir, ".claude"))) {
-        if (f.includes(".dev-loop-bak-")) renameSync(join(dir, ".claude", f), settingsPath);
-      }
+      const preservedBackups = readdirSync(join(dir, ".claude")).filter((f) => f.includes(".dev-loop-bak-"));
+      assert.equal(preservedBackups.length, 1, "failed-restore backup hard link must remain on disk");
+      assert.equal(readFileSync(join(dir, ".claude", preservedBackups[0]), "utf8"), beforeRollbackSettings);
+      renameSync(join(dir, ".claude", preservedBackups[0]), settingsPath);
     });
   }
 
