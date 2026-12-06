@@ -15,9 +15,9 @@ Set TypingSpeed 40ms
 Set Theme "GitHub Dark"
 
 Hide
-Type "export PS1='$ ' npm_config_yes=true && DEMO_DIR=$(mktemp -d) && trap 'cd / && rm -rf \"$DEMO_DIR\"' EXIT && cd \"$DEMO_DIR\" && git init -q && clear"
+Type `export PS1='$ ' TMPDIR=/tmp npm_config_yes=true npm_config_update_notifier=false npm_config_loglevel=error && DEMO_DIR=$(mktemp -d /tmp/demo-app.XXXXXX) && trap 'cd / && rm -rf "$DEMO_DIR"' EXIT && cd "$DEMO_DIR" && git init -q && clear`
 Enter
-Sleep 500ms
+Sleep 800ms
 Show
 
 Type "# 1. Initialize any repository for dev-loop (zero npm dependencies)"
@@ -25,7 +25,7 @@ Enter
 Sleep 400ms
 Type "npx github:divydvd/dev-loop init --host copilot"
 Enter
-Sleep 4s
+Sleep 6s
 
 Type "ls -1 .github/copilot/settings.json docs/flows/INDEX.md AGENTS.md"
 Enter
@@ -36,9 +36,9 @@ Enter
 Sleep 400ms
 Type "npx github:divydvd/dev-loop metrics --help"
 Enter
-Sleep 3s
+Sleep 7s
 
 Hide
-Type "cd / && rm -rf \"$DEMO_DIR\""
+Type `cd / && rm -rf "$DEMO_DIR"`
 Enter
 Sleep 500ms

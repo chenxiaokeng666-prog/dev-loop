@@ -7,6 +7,8 @@
 
 Run a complete, evidence-backed software engineering loop from one line of input in GitHub Copilot, Claude Code, and Gemini CLI—built on top of [Superpowers](https://github.com/obra/superpowers) with zero npm dependencies.
 
+![dev-loop terminal demo](docs/assets/demo.gif)
+
 ## Why dev-loop
 
 - **Small startup context (`< 15 KB`):** A single `44`-line core rule (`com.github.copilot/rules/core.mdc`, mirrored to `dev-loop-context.md`) keeps standing instructions + `AGENTS.md` under `15,000` UTF-8 bytes in every session.
