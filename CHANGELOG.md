@@ -2,6 +2,12 @@
 
 Each entry says what changed, why (the evidence), and how the next weekly review checks that the change helped.
 
+## 0.5.29 (2026-12-06)
+- **Support multiple hosts in `dev-loop init`.**
+  - **What:** Accept `--host all` or a comma-separated list, trim and deduplicate host names, and process the selected hosts and shared project files in one transaction. Bump all six manifests to `0.5.29`.
+  - **Why:** Teams using Copilot, Claude Code, and Gemini CLI needed separate init runs, which encountered the existing Dev-loop profile after the first run (#62).
+  - **Check:** Run `node scripts/check.mjs` and `node --test scripts/init-project.test.mjs` to verify host selection, invalid input, single-host compatibility, and rollback after a failed settings write.
+
 ## 0.5.28 (2026-12-05)
 - **Extract contributor reference matrices to `docs/reference/application-checks.md`, rewrite `README.md` (`< 180` lines) for external adopters, add `metrics --days <n>`, and ship the public launch kit (Milestone 3).**
   - **What:** Move internal verification matrices, host CLI validation details, benchmark documentation (`B1`–`B6`), telemetry notes (`T-IR1`–`T-IR8`), milestone checks (`M1`–`M10`), `## Rule/check map` (`#rulecheck-map`), and feature application-check sections out of `README.md` into `docs/reference/application-checks.md` with `../../` relative links while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines, `AGENTS.md + core.mdc <= 15,000` UTF-8 bytes).
