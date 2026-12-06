@@ -2,11 +2,30 @@
 
 Each entry says what changed, why (the evidence), and how the next weekly review checks that the change helped.
 
-## 0.5.29 (2026-12-06)
+## 0.5.33 (2026-12-06)
 - **Support multiple hosts in `dev-loop init`.**
-  - **What:** Accept `--host all` or a comma-separated list, trim and deduplicate host names, and process the selected hosts and shared project files in one transaction. Bump all six manifests to `0.5.29`.
-  - **Why:** Teams using Copilot, Claude Code, and Gemini CLI needed separate init runs, which encountered the existing Dev-loop profile after the first run (#62).
-  - **Check:** Run `node scripts/check.mjs` and `node --test scripts/init-project.test.mjs` to verify host selection, invalid input, single-host compatibility, and rollback after a failed settings write.
+  - **What:** Accept `--host all` or a comma-separated list. Trim and deduplicate host names. Write selected host settings and shared files in one transaction. Restore real `npx --yes --package file:<checkout> dev-loop` integration coverage. Merge main and bump all six manifests to reserved version `0.5.33`.
+  - **Why:** Separate init runs encountered the existing Dev-loop profile after the first run (#62). The replaced integration test used manual shims and could not prove package installation. Its empty-target assertion failed before the correction and passed with real npx installation.
+  - **Check:** Run `node scripts/check.mjs`, `node --test scripts/*.test.mjs`, and `node --test tools/work-ledger/*.test.mjs`. Check host selection, invalid input, compatibility, rollback, and real npx execution of init and metrics.
+
+## 0.5.30 (2026-12-06)
+- **Add Buy Me a Coffee (`divydwivedi`) to `.github/FUNDING.yml` and expand `README.md` with clickable sponsor badges and pricing tiers.**
+  - **What:** Add `buy_me_a_coffee: divydwivedi` alongside `github: [divydvd]` in `.github/FUNDING.yml`, add a clickable Buy Me a Coffee badge (`https://buymeacoffee.com/divydwivedi`) in the top badge row of `README.md` (`130 < 180` lines), and expand `## Sponsor` with clickable GitHub Sponsors and Buy Me a Coffee badges, the three pricing tiers (`$5` one-time / `1` coffee **Buy me a coffee**, `$5 / month` **Community Supporter**, and `$15 / month` or `3` coffees = `$15` **Featured Backer**), and `### Supporters` recognition plus priority bug-report triage details.
+    Extend `T-OSS-M1-2`, `T-OSS-M3-1`, and `T-OSS-M3-3` in `scripts/portability-contract.test.mjs` and bump all `6` synchronized manifests (`plugin.json`, `.github/plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, and `package.json`) to `0.5.30` while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines).
+  - **Why:** `.github/FUNDING.yml` and `README.md` on `0.5.29` listed only GitHub Sponsors (`divydvd`), omitting the live Buy Me a Coffee account (`https://buymeacoffee.com/divydwivedi`) and the concrete `$5` one-time, `$5 / month`, and `$15 / month` (`3` coffees) sponsorship tiers.
+    TDD contract checks (`T-OSS-M1-2` and `T-OSS-M3-1`, verified failing on `0.5.29` before implementation) confirm that both funding channels, badge ordering above `docs/assets/demo.gif`, tier prices, and `README.md < 180` lines hold with zero broken links or local machine paths.
+  - **Check:** Run `node scripts/check.mjs` and all `14` `.github/workflows/check.yml` test suites (`scripts/portability-contract.test.mjs` `T-OSS-M1-2`, `T-OSS-M3-1..3`, `T-OSS-DEMO-1`, `scripts/release.test.mjs`, and `tools/work-ledger/*.test.mjs`).
+    During the next weekly `infra-review`, confirm that GitHub's repository Sponsor modal shows both `github.com/sponsors/divydvd` and `buymeacoffee.com/divydwivedi` and that `README.md` stays `< 180` lines.
+
+## 0.5.29 (2026-12-06)
+- **Render the terminal demo GIF (`docs/assets/demo.gif`), fix `vhs` tape quoting and `/tmp` path hygiene, and embed the demo near the top of `README.md`.**
+  - **What:** Replace backslash-escaped double quotes inside `Type "..."` commands in `docs/assets/demo.tape` with valid Charmbracelet `vhs` backtick `Type` literals, export `TMPDIR=/tmp npm_config_update_notifier=false npm_config_loglevel=error` with an explicit `mktemp -d /tmp/demo-app.XXXXXX` template, and extend post-`npx` `Sleep` intervals (`6s` and `7s`) so both `init` and `metrics --help` finish cleanly on screen.
+    Render `docs/assets/demo.gif` (`1100x640` `GIF89a`) with `vhs` `2.0.0`, embed `![dev-loop terminal demo](docs/assets/demo.gif)` directly below the intro paragraph in `README.md` (`116 < 180` lines), add `T-OSS-DEMO-1` in `scripts/portability-contract.test.mjs`, and bump all `6` synchronized manifests (`plugin.json`, `.github/plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, and `package.json`) to `0.5.29` while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines).
+  - **Why:** Running `vhs` `2.0.0` against `docs/assets/demo.tape` on `0.5.28` failed with `parser: 12 error(s)` because `vhs` does not support `\"` escapes inside double-quoted `Type` strings.
+    In addition, extracted `ffmpeg` frames from the initial render showed two visual defects: bare `mktemp -d` on macOS printed long `/private/var/folders/...` Darwin paths that wrapped across lines, and `Sleep 3s` truncated `npx github:divydvd/dev-loop metrics --help` while the spinner was still active.
+    Fixing `demo.tape` and inspecting `26` extracted `1`-fps PNG frames across the start, `init`, `ls -1`, and `metrics --help` transitions confirmed crisp single-line `/private/tmp/demo-app.*` output, complete `Usage:` text, and zero personal or host user paths.
+  - **Check:** Run `node scripts/check.mjs`, `vhs validate docs/assets/demo.tape`, and all `14` `.github/workflows/check.yml` test suites (`scripts/portability-contract.test.mjs` `T-OSS-DEMO-1` and `T-OSS-M3-1..3`, `scripts/release.test.mjs`, and `tools/work-ledger/*.test.mjs`).
+    During the next weekly `infra-review`, confirm that `docs/assets/demo.gif` renders cleanly on GitHub's `README.md` landing page while `README.md` stays `< 180` lines.
 
 ## 0.5.28 (2026-12-05)
 - **Extract contributor reference matrices to `docs/reference/application-checks.md`, rewrite `README.md` (`< 180` lines) for external adopters, add `metrics --days <n>`, and ship the public launch kit (Milestone 3).**
