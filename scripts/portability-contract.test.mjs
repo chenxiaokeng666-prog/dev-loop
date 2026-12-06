@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -2054,6 +2054,33 @@ test("T-OSS-M3-3: launch kit (demo.tape and show-hn.md) has verified repo facts,
   assert.match(changelog, /^## 0\.5\.27 \(2026-12-05\)$/m);
   assert.match(changelog, /^## 0\.5\.26 \(2026-12-05\)$/m);
   assert.deepEqual(checkMod.checkRepo(REPO_ROOT), []);
+});
+
+test("T-OSS-DEMO-1: rendered docs/assets/demo.gif is a valid 1100x640 GIF with TMPDIR=/tmp tape hygiene and top-of-README embed", () => {
+  const tape = readFileSync(join(REPO_ROOT, "docs/assets/demo.tape"), "utf8");
+  assert.match(tape, /\bTMPDIR=\/tmp\b/, "demo.tape must force TMPDIR=/tmp so mktemp never prints host user paths");
+  assert.match(tape, /\bmktemp\s+-d\s+\/tmp\//, "demo.tape must pass an explicit /tmp/ template to mktemp -d on macOS/BSD");
+  assert.doesNotMatch(tape, /^Type\s+"[^"]*\\"/m, "demo.tape must use backtick Type strings instead of backslash-escaped quotes");
+
+  const gifPath = join(REPO_ROOT, "docs/assets/demo.gif");
+  assert.ok(existsSync(gifPath), "missing rendered docs/assets/demo.gif");
+  const gifStat = lstatSync(gifPath);
+  assert.ok(gifStat.isFile() && !gifStat.isSymbolicLink(), "docs/assets/demo.gif must be a regular file");
+  assert.ok(gifStat.size > 10_240, `expected docs/assets/demo.gif > 10 KB, got ${gifStat.size} B`);
+
+  const gifBuf = readFileSync(gifPath);
+  const magic = gifBuf.subarray(0, 6).toString("ascii");
+  assert.ok(magic === "GIF89a" || magic === "GIF87a", `expected GIF87a/GIF89a header, got ${JSON.stringify(magic)}`);
+  assert.equal(gifBuf.readUInt16LE(6), 1100, "expected demo.gif logical width 1100");
+  assert.equal(gifBuf.readUInt16LE(8), 640, "expected demo.gif logical height 640");
+  assert.equal(gifBuf[gifBuf.length - 1], 0x3b, "expected GIF trailer byte 0x3b");
+
+  const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf8");
+  const embedIdx = readme.indexOf("![dev-loop terminal demo](docs/assets/demo.gif)");
+  const sponsorBadgeIdx = readme.indexOf("https://github.com/sponsors/divydvd");
+  const whyIdx = readme.indexOf("## Why dev-loop");
+  assert.ok(embedIdx !== -1, "README.md must embed ![dev-loop terminal demo](docs/assets/demo.gif)");
+  assert.ok(embedIdx > sponsorBadgeIdx && embedIdx < whyIdx, "demo.gif embed must appear below badges/intro and before ## Why dev-loop");
 });
 
 

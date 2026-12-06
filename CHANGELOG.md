@@ -2,6 +2,16 @@
 
 Each entry says what changed, why (the evidence), and how the next weekly review checks that the change helped.
 
+## 0.5.29 (2026-12-06)
+- **Render the terminal demo GIF (`docs/assets/demo.gif`), fix `vhs` tape quoting and `/tmp` path hygiene, and embed the demo near the top of `README.md`.**
+  - **What:** Replace backslash-escaped double quotes inside `Type "..."` commands in `docs/assets/demo.tape` with valid Charmbracelet `vhs` backtick `Type` literals, export `TMPDIR=/tmp npm_config_update_notifier=false npm_config_loglevel=error` with an explicit `mktemp -d /tmp/demo-app.XXXXXX` template, and extend post-`npx` `Sleep` intervals (`6s` and `7s`) so both `init` and `metrics --help` finish cleanly on screen.
+    Render `docs/assets/demo.gif` (`1100x640` `GIF89a`) with `vhs` `2.0.0`, embed `![dev-loop terminal demo](docs/assets/demo.gif)` directly below the intro paragraph in `README.md` (`116 < 180` lines), add `T-OSS-DEMO-1` in `scripts/portability-contract.test.mjs`, and bump all `6` synchronized manifests (`plugin.json`, `.github/plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, and `package.json`) to `0.5.29` while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines).
+  - **Why:** Running `vhs` `2.0.0` against `docs/assets/demo.tape` on `0.5.28` failed with `parser: 12 error(s)` because `vhs` does not support `\"` escapes inside double-quoted `Type` strings.
+    In addition, extracted `ffmpeg` frames from the initial render showed two visual defects: bare `mktemp -d` on macOS printed long `/private/var/folders/...` Darwin paths that wrapped across lines, and `Sleep 3s` truncated `npx github:divydvd/dev-loop metrics --help` while the spinner was still active.
+    Fixing `demo.tape` and inspecting `26` extracted `1`-fps PNG frames across the start, `init`, `ls -1`, and `metrics --help` transitions confirmed crisp single-line `/private/tmp/demo-app.*` output, complete `Usage:` text, and zero personal or host user paths.
+  - **Check:** Run `node scripts/check.mjs`, `vhs validate docs/assets/demo.tape`, and all `14` `.github/workflows/check.yml` test suites (`scripts/portability-contract.test.mjs` `T-OSS-DEMO-1` and `T-OSS-M3-1..3`, `scripts/release.test.mjs`, and `tools/work-ledger/*.test.mjs`).
+    During the next weekly `infra-review`, confirm that `docs/assets/demo.gif` renders cleanly on GitHub's `README.md` landing page while `README.md` stays `< 180` lines.
+
 ## 0.5.28 (2026-12-05)
 - **Extract contributor reference matrices to `docs/reference/application-checks.md`, rewrite `README.md` (`< 180` lines) for external adopters, add `metrics --days <n>`, and ship the public launch kit (Milestone 3).**
   - **What:** Move internal verification matrices, host CLI validation details, benchmark documentation (`B1`–`B6`), telemetry notes (`T-IR1`–`T-IR8`), milestone checks (`M1`–`M10`), `## Rule/check map` (`#rulecheck-map`), and feature application-check sections out of `README.md` into `docs/reference/application-checks.md` with `../../` relative links while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines, `AGENTS.md + core.mdc <= 15,000` UTF-8 bytes).
