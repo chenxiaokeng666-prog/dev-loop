@@ -740,7 +740,7 @@ test("dev-loop-cli routes init, metrics, --help, --version, and rejects unknown 
   });
 });
 
-test("symlinked .bin shims and offline npx execute init and metrics end-to-end", () => {
+test("symlinked .bin shims and real npx --yes file:<checkout> execute init and metrics end-to-end", () => {
   withTempDir("dev-loop-npx-", (dir) => {
     const binDir = join(dir, ".bin");
     mkdirSync(binDir);
@@ -787,23 +787,24 @@ test("symlinked .bin shims and offline npx execute init and metrics end-to-end",
     assert.equal(shimMetrics.status, 0, shimMetrics.stderr);
     assert.equal(JSON.parse(shimMetrics.stdout).mergedPrCount, 0);
 
+    const npxCache = join(dir, "npm-cache");
     const npxTarget = join(dir, "npx-target");
-    const npxModules = join(npxTarget, "node_modules");
-    mkdirSync(npxModules, { recursive: true });
-    symlinkSync(binDir, join(npxModules, ".bin"), "junction");
+    mkdirSync(npxCache);
+    mkdirSync(npxTarget);
     const npxCmd = process.platform === "win32" ? "npx.cmd" : "npx";
-    const npxArgs = ["--no", "--offline", "dev-loop"];
+    const npxArgs = ["--yes", "--package", `file:${REPO_ROOT}`, "dev-loop"];
     const npxOptions = {
       cwd: npxTarget,
       encoding: "utf8",
-      env: {
-        PATH: process.env.PATH,
-        npm_config_cache: join(dir, "npm-cache"),
+      env: sanitizedEnv({
+        npm_config_cache: npxCache,
+        NPM_CONFIG_CACHE: npxCache,
         npm_config_userconfig: join(dir, "user.npmrc"),
         npm_config_globalconfig: join(dir, "global.npmrc"),
-      },
+      }),
     };
 
+    assert.equal(existsSync(join(npxTarget, "node_modules")), false, "npx must install the package into an empty target");
     const npxInit = spawnSync(
       npxCmd,
       [...npxArgs, "init", "--host", "copilot", "--dir", npxTarget],
