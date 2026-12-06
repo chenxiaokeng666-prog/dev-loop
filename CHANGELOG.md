@@ -2,6 +2,15 @@
 
 Each entry says what changed, why (the evidence), and how the next weekly review checks that the change helped.
 
+## 0.5.30 (2026-12-06)
+- **Add Buy Me a Coffee (`divydwivedi`) to `.github/FUNDING.yml` and expand `README.md` with clickable sponsor badges and pricing tiers.**
+  - **What:** Add `buy_me_a_coffee: divydwivedi` alongside `github: [divydvd]` in `.github/FUNDING.yml`, add a clickable Buy Me a Coffee badge (`https://buymeacoffee.com/divydwivedi`) in the top badge row of `README.md` (`130 < 180` lines), and expand `## Sponsor` with clickable GitHub Sponsors and Buy Me a Coffee badges, the three pricing tiers (`$5` one-time / `1` coffee **Buy me a coffee**, `$5 / month` **Community Supporter**, and `$15 / month` or `3` coffees = `$15` **Featured Backer**), and `### Supporters` recognition plus priority bug-report triage details.
+    Extend `T-OSS-M1-2`, `T-OSS-M3-1`, and `T-OSS-M3-3` in `scripts/portability-contract.test.mjs` and bump all `6` synchronized manifests (`plugin.json`, `.github/plugin/marketplace.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, and `package.json`) to `0.5.30` while keeping `com.github.copilot/rules/core.mdc` and `dev-loop-context.md` untouched (`0` diff lines).
+  - **Why:** `.github/FUNDING.yml` and `README.md` on `0.5.29` listed only GitHub Sponsors (`divydvd`), omitting the live Buy Me a Coffee account (`https://buymeacoffee.com/divydwivedi`) and the concrete `$5` one-time, `$5 / month`, and `$15 / month` (`3` coffees) sponsorship tiers.
+    TDD contract checks (`T-OSS-M1-2` and `T-OSS-M3-1`, verified failing on `0.5.29` before implementation) confirm that both funding channels, badge ordering above `docs/assets/demo.gif`, tier prices, and `README.md < 180` lines hold with zero broken links or local machine paths.
+  - **Check:** Run `node scripts/check.mjs` and all `14` `.github/workflows/check.yml` test suites (`scripts/portability-contract.test.mjs` `T-OSS-M1-2`, `T-OSS-M3-1..3`, `T-OSS-DEMO-1`, `scripts/release.test.mjs`, and `tools/work-ledger/*.test.mjs`).
+    During the next weekly `infra-review`, confirm that GitHub's repository Sponsor modal shows both `github.com/sponsors/divydvd` and `buymeacoffee.com/divydwivedi` and that `README.md` stays `< 180` lines.
+
 ## 0.5.29 (2026-12-06)
 - **Render the terminal demo GIF (`docs/assets/demo.gif`), fix `vhs` tape quoting and `/tmp` path hygiene, and embed the demo near the top of `README.md`.**
   - **What:** Replace backslash-escaped double quotes inside `Type "..."` commands in `docs/assets/demo.tape` with valid Charmbracelet `vhs` backtick `Type` literals, export `TMPDIR=/tmp npm_config_update_notifier=false npm_config_loglevel=error` with an explicit `mktemp -d /tmp/demo-app.XXXXXX` template, and extend post-`npx` `Sleep` intervals (`6s` and `7s`) so both `init` and `metrics --help` finish cleanly on screen.
